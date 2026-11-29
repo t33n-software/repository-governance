@@ -38,6 +38,11 @@ type Provisioner struct {
 	// path; the territory carries the pinned config artifacts of the
 	// tenant's language.
 	ReadTerritory func(path string) ([]byte, error)
+	// ReadProvenance reads a file inside the checkout of a provenance home
+	// by its repository name and its home-relative slash path; the
+	// composition bindings render through it, and a missing seam fails the
+	// plan closed.
+	ReadProvenance func(home, path string) ([]byte, error)
 	// ReadTenant reads a tenant file by its repository-relative slash path.
 	ReadTenant func(path string) ([]byte, error)
 	// WriteTenant writes a tenant file by its repository-relative slash path.
@@ -228,56 +233,57 @@ func (p Provisioner) planToolchain(bindings Bindings, materials []Materializatio
 	if bindings.Toolchain == nil {
 		return materials, nil
 	}
-	instance, err := pinnedCategoryRegistry(p.ReadTerritory, bindings.Toolchain.Registry)
+	toolchain := bindings.Toolchain
+	instance, err := pinnedCategoryRegistry(p.ReadTerritory, toolchain.Registry)
 	if err != nil {
 		return nil, err
 	}
-	if instance.Derivation == nil {
+	derivation := instance.Derivation
+	if derivation == nil {
 		return nil, errors.New("the pinned registry carries no derivation block; the package-manager identity has no declared owner surface")
 	}
-	materials, err = p.planToolchainArtifacts(instance, *bindings.Toolchain, materials)
+	contractContents, err := p.ReadTenant(derivation.ContractFile)
+	if err != nil {
+		return nil, fmt.Errorf("read the ecosystem package contract %s: %w", derivation.ContractFile, err)
+	}
+	identity, err := derivePackageManager(contractContents, *derivation)
 	if err != nil {
 		return nil, err
 	}
-	workspacePath, err := p.derivedWorkspacePath(instance, bindings.Toolchain)
+	materials, err = p.planToolchainArtifacts(instance, *toolchain, identity, materials)
 	if err != nil {
 		return nil, err
 	}
+	workspacePath := workspaceDocumentPath(identity, derivation.WorkspaceFiles)
 	if workspacePath == "" {
 		return materials, nil
 	}
-	return p.planPnpmWorkspace(workspacePath, instance.Derivation, materials)
-}
-
-// derivedWorkspacePath reads the ecosystem package contract declared by the
-// territory's derivation block, derives the package-manager identity, and
-// resolves the conditional workspace document path. An empty path declares
-// that the derived tool carries no workspace document.
-func (p Provisioner) derivedWorkspacePath(instance categoryRegistryInstance, toolchain *ToolchainBindings) (string, error) {
-	contents, err := p.ReadTenant(instance.Derivation.ContractFile)
-	if err != nil {
-		return "", fmt.Errorf("read the ecosystem package contract %s: %w", instance.Derivation.ContractFile, err)
-	}
-	identity, err := derivePackageManager(contents, *instance.Derivation)
-	if err != nil {
-		return "", err
-	}
-	return workspaceDocumentPath(identity, instance.Derivation.WorkspaceFiles), nil
+	return p.planWorkspacePolicy(workspacePath, derivation, materials)
 }
 
 // planToolchainArtifacts materializes every byte-identity config artifact as
 // the copy of its pinned territory form: the pinned registry proves the
 // category's artifact mapping, and the territory artifact's hash must equal
 // the bound hash before the write — the same proof the verifier runs against
-// both trees after it.
-func (p Provisioner) planToolchainArtifacts(instance categoryRegistryInstance, toolchain ToolchainBindings, materials []Materialization) ([]Materialization, error) {
+// both trees after it. A binding with a fragment list is a composition: it
+// renders through the shared proof motor and materializes the governed file.
+func (p Provisioner) planToolchainArtifacts(instance categoryRegistryInstance, toolchain ToolchainBindings, identity PackageIdentity, materials []Materialization) ([]Materialization, error) {
 	entry := categoryRegistryLookup(instance, toolchain.Category)
 	if entry == nil {
 		return nil, fmt.Errorf("the pinned registry carries no entry for the declared category %q", toolchain.Category)
 	}
 	for _, artifact := range toolchain.Artifacts {
-		if _, composition := compositionArtifactFamilies[artifact.Family]; composition {
-			return nil, fmt.Errorf("the provisioner carries no implemented composition render for the family %q yet", artifact.Family)
+		if len(artifact.Fragments) > 0 {
+			contents, err := p.renderComposition(artifact, identity)
+			if err != nil {
+				return nil, err
+			}
+			materials = append(materials, Materialization{
+				Path:     artifact.Path,
+				Contents: contents,
+				Source:   "compose " + artifact.Home + " " + strings.Join(artifact.Fragments, " + "),
+			})
+			continue
 		}
 		dir, mapped := entry.Artifacts[artifact.Family]
 		if !mapped {
@@ -299,22 +305,42 @@ func (p Provisioner) planToolchainArtifacts(instance categoryRegistryInstance, t
 	return materials, nil
 }
 
-// planPnpmWorkspace materializes the composed tenant workspace document at
+// renderComposition renders one composition artifact through the shared
+// proof motor: the pinned contract registry of the provenance home, the
+// membership and exclusive-area proofs against the derived identity, and the
+// byte-deterministic render. A missing provenance seam fails the plan
+// closed.
+func (p Provisioner) renderComposition(artifact ArtifactBinding, identity PackageIdentity) ([]byte, error) {
+	if p.ReadProvenance == nil {
+		return nil, fmt.Errorf("the provisioner carries no provenance-home read seam for the composition of the family %q", artifact.Family)
+	}
+	read := func(path string) ([]byte, error) { return p.ReadProvenance(artifact.Home, path) }
+	rendered, err := compositionRender(read, artifact, identity)
+	if err != nil {
+		return nil, err
+	}
+	if hash := Sum256Hex(rendered); hash != artifact.SHA256 {
+		return nil, fmt.Errorf("the rendered composition of the family %q hashes %s, not the bound %s", artifact.Family, hash, artifact.SHA256)
+	}
+	return rendered, nil
+}
+
+// planWorkspacePolicy materializes the composed tenant workspace document at
 // the derived path: every governed key of the territory's fortress baseline
 // carries the exact baseline value, and the tenant's own mapping keys — the
 // territory-declared tenant-owned keys above all — are preserved; a fresh
 // tenant receives the baseline with an empty tenant-owned mapping. The policy
 // invariants, never a byte identity, are this family's proof form: the
 // composed re-render is what the verifier's class-four proof passes.
-func (p Provisioner) planPnpmWorkspace(workspacePath string, derivation *DerivationContract, materials []Materialization) ([]Materialization, error) {
+func (p Provisioner) planWorkspacePolicy(workspacePath string, derivation *DerivationContract, materials []Materialization) ([]Materialization, error) {
 	baselinePath := derivation.BaselineFile
 	baselineContents, err := p.ReadTerritory(baselinePath)
 	if err != nil {
-		return nil, fmt.Errorf("read the territory pnpm fortress baseline %s: %w", baselinePath, err)
+		return nil, fmt.Errorf("read the territory fortress baseline %s: %w", baselinePath, err)
 	}
 	baseline := map[string]any{}
 	if err := yaml.Unmarshal(baselineContents, &baseline); err != nil {
-		return nil, fmt.Errorf("the territory pnpm fortress baseline %s must be a valid YAML mapping: %w", baselinePath, err)
+		return nil, fmt.Errorf("the territory fortress baseline %s must be a valid YAML mapping: %w", baselinePath, err)
 	}
 	tenant := map[string]any{}
 	if existing, err := p.ReadTenant(workspacePath); err == nil {
@@ -343,13 +369,22 @@ func (p Provisioner) planPnpmWorkspace(workspacePath string, derivation *Derivat
 	return materials, nil
 }
 
-// NewProvisioner binds the production seams of a Provisioner: os-backed reads
-// rooted at the tenant, home, and territory trees and an os-backed write seam
-// rooted at the tenant tree that creates missing parent directories.
-func NewProvisioner(tenantRoot, homeRoot, territoryRoot string) Provisioner {
+// NewProvisioner binds the production seams of a Provisioner: os-backed
+// reads rooted at the tenant, home, and territory trees, os-backed reads
+// rooted at the operator-bound provenance-home checkouts, and an os-backed
+// write seam rooted at the tenant tree that creates missing parent
+// directories.
+func NewProvisioner(tenantRoot, homeRoot, territoryRoot string, provenanceRoots map[string]string) Provisioner {
 	return Provisioner{
 		ReadHome: func(path string) ([]byte, error) {
 			return os.ReadFile(filepath.Join(homeRoot, filepath.FromSlash(path)))
+		},
+		ReadProvenance: func(home, path string) ([]byte, error) {
+			root, bound := provenanceRoots[home]
+			if !bound {
+				return nil, fmt.Errorf("the provenance home %q carries no checkout root", home)
+			}
+			return os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
 		},
 		ReadTerritory: func(path string) ([]byte, error) {
 			return os.ReadFile(filepath.Join(territoryRoot, filepath.FromSlash(path)))

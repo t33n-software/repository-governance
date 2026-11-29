@@ -91,7 +91,10 @@ The tenant binding manifest records the topic at schema version 2:
 The list is order-bearing and explicit: the core is always the first
 fragment, and a binding that omits it fails closed. The schema document lives
 at `schemas/repo-bindings/v3/repo-bindings.schema.json`; earlier major
-versions stay published and immutable.
+versions stay published and immutable. The composition families of the
+toolchain section bind the same fragment grammar against their provenance
+homes; the home-registry pin, not the schema, decides which fragment
+identifiers exist (see `../../verification/repo-bindings-manifest-form.md`).
 
 ## Rollout
 

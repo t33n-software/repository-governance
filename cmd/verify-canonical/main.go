@@ -42,16 +42,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	root := "."
 	home := ""
 	territory := ""
+	provenance := map[string]string{}
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
 		switch {
 		case arg == "--version":
 			fmt.Fprintf(stdout, "verify-canonical %s\n", version)
 			return 0
+		case arg == "--provenance-home":
+			value, ok := flagValue(args, &index)
+			if !ok {
+				usage(stderr)
+				return 2
+			}
+			if err := bindProvenanceHome(provenance, value); err != nil {
+				fmt.Fprintf(stderr, "verify-canonical: %v\n", err)
+				return 2
+			}
 		case arg == "--repo" || arg == "--home" || arg == "--territory-home":
 			value, ok := flagValue(args, &index)
 			if !ok {
-				fmt.Fprintf(stderr, "usage: verify-canonical [--repo <path>] [--home <path>] [--territory-home <path>] [--version]\n")
+				usage(stderr)
 				return 2
 			}
 			switch arg {
@@ -62,6 +73,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			default:
 				territory = value
 			}
+		case strings.HasPrefix(arg, "--provenance-home="):
+			if err := bindProvenanceHome(provenance, strings.TrimPrefix(arg, "--provenance-home=")); err != nil {
+				fmt.Fprintf(stderr, "verify-canonical: %v\n", err)
+				return 2
+			}
 		case strings.HasPrefix(arg, "--repo="):
 			root = strings.TrimPrefix(arg, "--repo=")
 		case strings.HasPrefix(arg, "--home="):
@@ -69,7 +85,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		case strings.HasPrefix(arg, "--territory-home="):
 			territory = strings.TrimPrefix(arg, "--territory-home=")
 		default:
-			fmt.Fprintf(stderr, "usage: verify-canonical [--repo <path>] [--home <path>] [--territory-home <path>] [--version]\n")
+			usage(stderr)
 			return 2
 		}
 	}
@@ -89,13 +105,52 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "verify-canonical: %v\n", err)
 		return 1
 	}
+	if err := resolveProvenanceRoots(provenance, bindings); err != nil {
+		fmt.Fprintf(stderr, "verify-canonical: %v\n", err)
+		return 1
+	}
 
-	verifier := newVerifier(root, homeRoot, territoryRoot, stdout, stderr)
+	verifier := newVerifier(root, homeRoot, territoryRoot, provenance, stdout, stderr)
 	findings := verify(ctx, verifier, bindings)
 	if !verifier.Report(findings) {
 		return 1
 	}
 	return 0
+}
+
+// usage writes the canonical usage line.
+func usage(stderr io.Writer) {
+	fmt.Fprintf(stderr, "usage: verify-canonical [--repo <path>] [--home <path>] [--territory-home <path>] [--provenance-home <name>=<path>]... [--version]\n")
+}
+
+// bindProvenanceHome parses one provenance-home binding of the form
+// name=path; any other form is a usage error.
+func bindProvenanceHome(roots map[string]string, value string) error {
+	name, root, found := strings.Cut(value, "=")
+	if !found || name == "" || root == "" {
+		return fmt.Errorf("the provenance home binding must be name=path: %q", value)
+	}
+	roots[name] = root
+	return nil
+}
+
+// resolveProvenanceRoots binds the provenance-home checkouts fail-closed:
+// every composition binding of the manifest must find the checkout of its
+// provenance home, because the composition proofs read the fragment bytes
+// from that tree.
+func resolveProvenanceRoots(provenance map[string]string, bindings canonical.Bindings) error {
+	if bindings.Toolchain == nil {
+		return nil
+	}
+	for _, artifact := range bindings.Toolchain.Artifacts {
+		if len(artifact.Fragments) == 0 {
+			continue
+		}
+		if _, bound := provenance[artifact.Home]; !bound {
+			return fmt.Errorf("the binding manifest binds a composition of the family %q; pass --provenance-home %s=<path>", artifact.Family, artifact.Home)
+		}
+	}
+	return nil
 }
 
 // flagValue consumes the value of a space-separated flag form, advancing the

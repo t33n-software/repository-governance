@@ -23,7 +23,7 @@ func TestNewVerifierProductionSeams(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	verifier := NewVerifier(root, home, territory, nil, nil)
+	verifier := NewVerifier(root, home, territory, nil, nil, nil)
 	if verifier.Stdout == nil || verifier.Stderr == nil {
 		t.Fatal("the default writers must be bound")
 	}
@@ -85,6 +85,21 @@ func TestNewVerifierProductionSeams(t *testing.T) {
 	}
 	if !strings.Contains(toolOutput, "go version") {
 		t.Fatalf("tool output = %q", toolOutput)
+	}
+}
+
+func TestNewVerifierProvenanceSeam(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "fragment.txt"), []byte("bound"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	verifier := NewVerifier(t.TempDir(), t.TempDir(), t.TempDir(), map[string]string{"prov": home}, nil, nil)
+	contents, err := verifier.ReadProvenance("prov", "fragment.txt")
+	if err != nil || string(contents) != "bound" {
+		t.Fatalf("ReadProvenance = %q, %v", contents, err)
+	}
+	if _, err := verifier.ReadProvenance("missing", "fragment.txt"); err == nil || !strings.Contains(err.Error(), "carries no checkout root") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

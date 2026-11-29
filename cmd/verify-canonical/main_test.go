@@ -226,6 +226,108 @@ func TestResolveTerritoryRoot(t *testing.T) {
 	})
 }
 
+func TestRunRejectsAMissingProvenanceFlagValue(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"--provenance-home"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("run with a missing provenance flag value = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "usage:") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestRunRejectsAMalformedProvenanceBinding(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"--provenance-home=noequalsign"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("run with a malformed provenance binding = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "must be name=path") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestRunRejectsAMalformedSpaceSeparatedProvenanceBinding(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"--provenance-home", "noequalsign"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("run with a malformed space-separated provenance binding = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "must be name=path") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestRunAcceptsTheProvenanceAssignmentForm(t *testing.T) {
+	defer func() { verify = verifyTenant }()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "repo-bindings.json"), []byte(minimalBindings()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	verify = func(ctx context.Context, verifier canonical.Verifier, bindings canonical.Bindings) []canonical.Finding {
+		return nil
+	}
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"--repo=" + dir, "--home=" + t.TempDir(), "--provenance-home=prov=" + t.TempDir()}, &stdout, &stderr); code != 0 {
+		t.Fatalf("run = %d, want 0 (stderr: %s)", code, stderr.String())
+	}
+}
+
+// compositionBindingsManifest extends the toolchain manifest with one
+// composition binding (a fragment list plus its pinned home registry).
+func compositionBindingsManifest() string {
+	return strings.Replace(minimalBindingsWithToolchain(),
+		`{ "family": "tsconfig", "path": "tsconfig.base.json", "sha256": "`+strings.Repeat("2", 64)+`" }`,
+		`{ "family": "tsconfig", "path": "tsconfig.base.json", "sha256": "`+strings.Repeat("2", 64)+`" },
+      { "family": "vscodeignore", "path": ".vscodeignore", "sha256": "`+strings.Repeat("7", 64)+`", "home": "prov", "homeRegistry": { "path": "configs/vscodeignore/registry.json", "sha256": "`+strings.Repeat("8", 64)+`" }, "fragments": ["core", "node/core"] }`, 1)
+}
+
+func TestRunProvenanceResolutionFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "repo-bindings.json"), []byte(compositionBindingsManifest()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	code := run(context.Background(), []string{"--repo=" + dir, "--home=" + t.TempDir(), "--territory-home=" + t.TempDir()}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("run = %d, want 1 (stderr: %s)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "pass --provenance-home prov=<path>") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestResolveProvenanceRoots(t *testing.T) {
+	composition := canonical.ArtifactBinding{
+		Family:    "vscodeignore",
+		Path:      ".vscodeignore",
+		SHA256:    strings.Repeat("a", 64),
+		Home:      "prov",
+		Fragments: []string{"core", "node/core"},
+	}
+	t.Run("no toolchain binding resolves empty", func(t *testing.T) {
+		if err := resolveProvenanceRoots(map[string]string{}, canonical.Bindings{}); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a byte-identity artifact needs no provenance home", func(t *testing.T) {
+		bindings := canonical.Bindings{Toolchain: &canonical.ToolchainBindings{Artifacts: []canonical.ArtifactBinding{{Family: "tsconfig", Path: "tsconfig.base.json", SHA256: strings.Repeat("b", 64)}}}}
+		if err := resolveProvenanceRoots(map[string]string{}, bindings); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a composition binding without the checkout fails closed", func(t *testing.T) {
+		bindings := canonical.Bindings{Toolchain: &canonical.ToolchainBindings{Artifacts: []canonical.ArtifactBinding{composition}}}
+		if err := resolveProvenanceRoots(map[string]string{}, bindings); err == nil || !strings.Contains(err.Error(), "--provenance-home prov=<path>") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a bound composition home passes", func(t *testing.T) {
+		bindings := canonical.Bindings{Toolchain: &canonical.ToolchainBindings{Artifacts: []canonical.ArtifactBinding{composition}}}
+		if err := resolveProvenanceRoots(map[string]string{"prov": t.TempDir()}, bindings); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
 func TestVerifyTenantDelegation(t *testing.T) {
 	// The delegation invokes the verifier's Verify; the failing read seams
 	// surface their findings through the delegation.
@@ -256,7 +358,7 @@ func TestMain(t *testing.T) {
 // minimalBindings is the smallest manifest that decodes.
 func minimalBindings() string {
 	return `{
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "home": { "repository": "t33n-software/repository-governance", "sha": "89be739ee8a1d1ed6ebbe97dd1556a253477d242" },
   "class": { "qualityGates": "linux-only", "codeScanning": true, "licenseHub": false },
   "callers": [
@@ -282,7 +384,7 @@ func minimalBindings() string {
 // territory config-topic binding.
 func minimalBindingsWithToolchain() string {
 	return `{
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "home": { "repository": "t33n-software/repository-governance", "sha": "89be739ee8a1d1ed6ebbe97dd1556a253477d242" },
   "class": { "qualityGates": "linux-only", "codeScanning": true, "licenseHub": false },
   "callers": [

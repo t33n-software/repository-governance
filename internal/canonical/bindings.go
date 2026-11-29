@@ -1,5 +1,5 @@
 // Package canonical implements the conformance verifier domain of the
-// repository-governance home: the tenant binding manifest (repo-bindings/v1),
+// repository-governance home: the tenant binding manifest (repo-bindings/v4),
 // the caller-hash and canonical-file proofs, the CODEOWNERS and conventions
 // README materialization proofs, the config-seam conformance proof, the
 // tool-pin admission proof, and the license content proof orchestrated
@@ -22,7 +22,7 @@ import (
 
 // BindingsSchemaVersion is the canonical repo-bindings schema version
 // published by this home.
-const BindingsSchemaVersion = 3
+const BindingsSchemaVersion = 4
 
 // QualitySchemaVersion is the config-seam schema version this verifier proves.
 const QualitySchemaVersion = 4
@@ -33,24 +33,15 @@ const (
 	maxArtifactCount = 32
 )
 
-// byteIdentityArtifactFamilies is the closed set of byte-identity config
-// families the verifier proves; the workspace document of the derived
-// package manager is the class-four policy proof and binds through the
-// registry's derivation block instead — never through an artifact row,
-// because a second binding path for one file is a double truth.
-var byteIdentityArtifactFamilies = map[string]struct{}{
-	"tsconfig": {},
-	"vitest":   {},
-	"tsdown":   {},
-	"eslint":   {},
-}
-
-// compositionArtifactFamilies is the closed set of composition config
-// families: the tenant file renders from an ordered fragment list of its
-// provenance home and proves the rendered governed region byte-exact.
-var compositionArtifactFamilies = map[string]struct{}{
-	"vscodeignore": {},
-}
+// The artifact families are free grammar tokens: the fleet carries no family
+// vocabulary. Byte-identity and composition bindings are decided by the
+// shape of the binding itself — a bound fragment list renders from the
+// provenance home's pinned contract registry and proves the rendered file
+// byte-exact; an absent list binds byte identity through the territory. The
+// workspace document of the derived package manager is the class-four policy
+// proof and binds through the registry's derivation block instead — never
+// through an artifact row, because a second binding path for one file is a
+// double truth.
 
 // distributionClasses is the closed artifact-class axis of the manifest: the
 // distribution shape the fleet's declaration-coupling proofs bind against.
@@ -71,22 +62,25 @@ var (
 	callerFilePattern = regexp.MustCompile(`^\.github/workflows/[a-z0-9-]+\.yml$`)
 	masterPattern     = regexp.MustCompile(`^hosting-platforms/github/workflows/callers/[a-z0-9-]+/[a-z0-9-]+\.yml$`)
 	categoryPattern   = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*){0,2}$`)
-	kebabNamePattern  = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	kebabNamePattern  = regexp.MustCompile(kebabTokenPatternSource)
 )
 
-// ArtifactFamilies lists the closed artifact family sets the decoder accepts:
-// the byte-identity families and the composition families, each sorted. The
-// home's contract test proves the schema's family enum equals this union, so
-// schema and decoder can never drift apart in one direction.
-func ArtifactFamilies() (byteIdentity []string, composition []string) {
-	byteIdentity = sortedKeys(byteIdentityArtifactFamilies)
-	composition = sortedKeys(compositionArtifactFamilies)
-	return byteIdentity, composition
-}
+// kebabTokenPatternSource is the shared single-segment kebab grammar of the
+// manifest's free token surfaces: the config family token and the provenance
+// home name. Families are vocabulary of the provenance home's registry data,
+// never of the fleet; the schema lockstep proves the v4 schema's family
+// pattern equals this source.
+const kebabTokenPatternSource = "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+
+// ArtifactFamilyGrammar reports the pattern source the decoder validates
+// config family and provenance home tokens against. The home's contract
+// test proves the v4 schema's family pattern equals this source, so schema
+// and decoder can never drift apart in either direction.
+func ArtifactFamilyGrammar() string { return kebabTokenPatternSource }
 
 // DistributionClasses lists the closed artifact-class axis the decoder
 // accepts, sorted. The home's contract test proves the schema's distribution
-// enum equals this set through the same lockstep direction.
+// enum equals this set so schema and decoder can never drift apart.
 func DistributionClasses() []string {
 	return sortedKeys(distributionClasses)
 }
@@ -185,24 +179,30 @@ type TerritoryPin struct {
 	SHA        string
 }
 
-// RegistryPin binds the territory category registry instance: its
-// territory-relative path and its content hash.
+// RegistryPin binds one pinned contract registry instance: its
+// repository-relative path within the owning home and its content hash. The
+// territory category registry carries the derivation block; a provenance
+// home's contract registry carries the composition block and the fragment
+// membership.
 type RegistryPin struct {
 	Path   string
 	SHA256 string
 }
 
 // ArtifactBinding binds one config artifact topic: the tenant path, its
-// config family, the content hash the verifier proves against both the tenant
-// file and the pinned artifact of the provenance home, the optional
-// provenance home (an empty home binds the toolchain territory), and the
-// ordered composition fragment list of a composition family.
+// config family token, the content hash the verifier proves against both the
+// tenant file and the pinned artifact of the provenance home, the optional
+// provenance home (an empty home binds the toolchain territory), the digest
+// pin of the provenance home's contract registry, and the ordered
+// composition fragment list. A bound fragment list makes the binding a
+// composition; it requires the provenance home and its registry pin.
 type ArtifactBinding struct {
-	Family    string
-	Path      string
-	SHA256    string
-	Home      string
-	Fragments []string
+	Family       string
+	Path         string
+	SHA256       string
+	Home         string
+	HomeRegistry *RegistryPin
+	Fragments    []string
 }
 
 // ToolchainBindings binds the territory config topics. A nil binding skips
@@ -219,7 +219,7 @@ type ToolchainBindings struct {
 	SourceRoots []string
 }
 
-// Bindings is the tenant's canonical binding manifest (repo-bindings/v3).
+// Bindings is the tenant's canonical binding manifest (repo-bindings/v4).
 // Distribution carries the optional artifact-class axis.
 type Bindings struct {
 	SchemaVersion int
@@ -324,11 +324,12 @@ type registryJSON struct {
 }
 
 type artifactJSON struct {
-	Family    string   `json:"family"`
-	Path      string   `json:"path"`
-	SHA256    string   `json:"sha256"`
-	Home      string   `json:"home"`
-	Fragments []string `json:"fragments"`
+	Family       string        `json:"family"`
+	Path         string        `json:"path"`
+	SHA256       string        `json:"sha256"`
+	Home         string        `json:"home"`
+	HomeRegistry *registryJSON `json:"homeRegistry"`
+	Fragments    []string      `json:"fragments"`
 }
 
 type toolchainJSON struct {
@@ -615,10 +616,8 @@ func validateToolchain(toolchain *toolchainJSON) (*ToolchainBindings, error) {
 	seen := make(map[string]struct{}, len(toolchain.Artifacts))
 	artifacts := make([]ArtifactBinding, 0, len(toolchain.Artifacts))
 	for _, artifact := range toolchain.Artifacts {
-		_, byteIdentity := byteIdentityArtifactFamilies[artifact.Family]
-		_, composition := compositionArtifactFamilies[artifact.Family]
-		if !byteIdentity && !composition {
-			return nil, fmt.Errorf("toolchain.artifacts family must be eslint, tsconfig, tsdown, vitest, or vscodeignore: %q", artifact.Family)
+		if !kebabNamePattern.MatchString(artifact.Family) {
+			return nil, fmt.Errorf("toolchain.artifacts family must be a lowercase kebab grammar token: %q", artifact.Family)
 		}
 		if err := validateManifestPath("toolchain.artifacts.path", artifact.Path); err != nil {
 			return nil, err
@@ -629,20 +628,39 @@ func validateToolchain(toolchain *toolchainJSON) (*ToolchainBindings, error) {
 		if artifact.Home != "" && !kebabNamePattern.MatchString(artifact.Home) {
 			return nil, fmt.Errorf("toolchain.artifacts home for the family %s must be a lowercase kebab repository name: %q", artifact.Family, artifact.Home)
 		}
-		if byteIdentity && len(artifact.Fragments) > 0 {
-			return nil, fmt.Errorf("toolchain.artifacts fragments bind only on composition families, not on the byte-identity family %q", artifact.Family)
+		binding := ArtifactBinding{
+			Family:    artifact.Family,
+			Path:      artifact.Path,
+			SHA256:    artifact.SHA256,
+			Home:      artifact.Home,
+			Fragments: artifact.Fragments,
 		}
-		if composition {
+		if len(artifact.Fragments) > 0 {
+			if binding.Home == "" {
+				return nil, fmt.Errorf("toolchain.artifacts fragments for the family %s require the provenance home", artifact.Family)
+			}
+			if artifact.HomeRegistry == nil {
+				return nil, fmt.Errorf("toolchain.artifacts fragments for the family %s require the pinned home registry", artifact.Family)
+			}
+			if err := validateManifestPath("toolchain.artifacts.homeRegistry.path", artifact.HomeRegistry.Path); err != nil {
+				return nil, err
+			}
+			if !hashPattern.MatchString(artifact.HomeRegistry.SHA256) {
+				return nil, fmt.Errorf("toolchain.artifacts homeRegistry.sha256 for the family %s must be a lowercase SHA-256 hex digest", artifact.Family)
+			}
+			binding.HomeRegistry = &RegistryPin{Path: artifact.HomeRegistry.Path, SHA256: artifact.HomeRegistry.SHA256}
 			if err := ValidateCanonicalFragments(artifact.Fragments); err != nil {
 				return nil, fmt.Errorf("toolchain.artifacts fragments for the family %s %s", artifact.Family, err)
 			}
+		} else if artifact.HomeRegistry != nil {
+			return nil, fmt.Errorf("toolchain.artifacts homeRegistry binds only on composition bindings, not on the family %q", artifact.Family)
 		}
 		key := artifact.Family + "/" + artifact.Path
 		if _, found := seen[key]; found {
 			return nil, fmt.Errorf("toolchain.artifacts must not repeat a family and path: %q", key)
 		}
 		seen[key] = struct{}{}
-		artifacts = append(artifacts, ArtifactBinding(artifact))
+		artifacts = append(artifacts, binding)
 	}
 	seenRoots := make(map[string]struct{}, len(toolchain.SourceRoots))
 	sourceRoots := make([]string, 0, len(toolchain.SourceRoots))

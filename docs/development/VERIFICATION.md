@@ -85,12 +85,15 @@ On a tenant pull request it proves, fail-closed:
    against both the tenant file and the pinned territory artifact with the
    registry mapping equal to the derived category folder, the delivery-lane
    leaf carries the category's lane invariants and covers every declared
-   source root, and the pnpm workspace document carries every governed key
-   of the territory's fortress baseline with an existing catalog key (the
-   binding form: `docs/conventions/verification/repo-bindings-manifest-form.md`).
+   source root, the workspace document of the derived tool carries every
+   governed key of the territory's fortress baseline with an existing catalog
+   key, and a composition binding renders through the provenance home's
+   digest-pinned contract registry read from the `--provenance-home` checkout
+   and proves the tenant file byte-exact against the bound hash (the binding
+   form: `docs/conventions/verification/repo-bindings-manifest-form.md`).
 
 The tenant's binding manifest (`repo-bindings.json`) is strictly decoded
-against `schemas/repo-bindings/v3/repo-bindings.schema.json`; the home's
+against `schemas/repo-bindings/v4/repo-bindings.schema.json`; the home's
 published caller hashes follow
 `schemas/caller-hashes/v1/caller-hashes.schema.json`; the
 `conformance/{positive,negative}/` vectors prove every acceptance and every
@@ -109,13 +112,19 @@ every bound surface — the byte-identical callers and canonical files, the
 composed gitignore governed region with the preserved project block, the
 materialized CODEOWNERS, the conventions README where the manifest binds the
 family, and, where the manifest binds the toolchain section, the
-byte-identity territory config artifacts and the composed pnpm workspace
+byte-identity territory config artifacts, the rendered compositions of bound
+provenance-home fragment libraries, and the composed workspace document
+of the derived tool
 document — proves every copied master, territory artifact, and rendered
 region against the manifest's recorded hashes fail-closed before any write,
-and writes the proven materializations. The territory config artifacts are
+and writes the proven materializations. The composition renders read their
+fragment bytes from the operator-bound provenance-home checkouts
+(`--provenance-home <name>=<path>`, repeatable; a bound composition home
+without the checkout fails closed — the semantics mirror the verifier's).
+The territory config artifacts are
 copied from the pinned territory tree: the shared pinned-registry proof
 resolves the category's artifact mapping, and the territory artifact's hash
-must equal the bound hash before the write. The composed pnpm workspace
+must equal the bound hash before the write. The composed workspace
 document carries every governed key of the territory's fortress baseline
 with the exact baseline value and preserves the tenant's own mapping keys —
 the catalog above all; a fresh tenant receives the baseline with an empty

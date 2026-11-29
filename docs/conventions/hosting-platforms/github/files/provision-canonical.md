@@ -34,11 +34,12 @@ carries no selection flags.
 | `.github/CODEOWNERS` | the render of the canonical template with the manifest's owner values |
 | The rule-sets conventions README | the render of the canonical template where the manifest binds the family |
 | The toolchain config artifacts | where the manifest binds the toolchain section: byte-identical copies of the pinned territory artifacts (`configs/<family>/<category-id>/<base>`), each hash-proven against the bound hash before the write; the territory tree resolution mirrors the verifier's — the explicit `--territory-home` flag wins, a bound toolchain section without the flag fails closed |
-| The pnpm workspace document | where the toolchain section is bound: the composed re-render whose governed keys carry the exact fortress-baseline values of the pinned territory and whose tenant keys — the catalog above all — are preserved; a fresh tenant receives the baseline with an empty catalog |
+| The rendered compositions | where a toolchain artifact binds a fragment list: the file rendered from the provenance home's pinned fragment library through the shared proof motor (registry pin, membership, exclusive-area coupling, header, seam order, overlap and negation guards, required-surface coverage), hash-proven against the bound hash before the write; each provenance home resolves through a repeatable `--provenance-home <name>=<path>` flag, a bound composition home without the checkout fails closed |
+| The workspace document of the derived tool | where the toolchain section is bound: the composed re-render whose governed keys carry the exact fortress-baseline values of the pinned territory and whose tenant keys — the catalog above all — are preserved; a fresh tenant receives the baseline with an empty catalog |
 
 Tenant-authored data is never written: the binding manifest, the config
 seam, the tooling module, and the license family (owned by the license-hub
-CLI) stay the tenant's reviewable inputs. The composed pnpm workspace
+CLI) stay the tenant's reviewable inputs. The composed workspace
 re-render preserves the tenant's mapping keys, not comment formatting; the
 surface's proof form is the policy invariants, never a byte identity.
 

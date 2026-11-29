@@ -45,7 +45,7 @@ func TestProvisionedTenantPassesTheConformanceVerifier(t *testing.T) {
 		}
 	}
 
-	provisioner := canonical.NewProvisioner(tenant, home, t.TempDir())
+	provisioner := canonical.NewProvisioner(tenant, home, t.TempDir(), nil)
 	materials, err := provisioner.Apply(bindings)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -90,10 +90,10 @@ func TestProvisionedTenantPassesTheConformanceVerifier(t *testing.T) {
 
 // TestProvisionedToolchainTenantPassesTheConformanceVerifier extends the
 // identity proof to the toolchain family: the provisioned territory config
-// artifacts and the composed pnpm workspace pass the conformance verifier
-// including the category proofs — the pinned registry membership, the byte
-// identity against both trees, the delivery-lane guards, and the pnpm
-// policy invariants.
+// artifacts and the composed workspace document pass the conformance
+// verifier including the category proofs — the pinned registry membership,
+// the byte identity against both trees, the delivery-lane guards, and the
+// workspace policy invariants.
 func TestProvisionedToolchainTenantPassesTheConformanceVerifier(t *testing.T) {
 	home := repoRoot(t)
 	const callerHashesRecord = "hosting-platforms/github/workflows/callers/go/caller-hashes.json"
@@ -155,7 +155,7 @@ func TestProvisionedToolchainTenantPassesTheConformanceVerifier(t *testing.T) {
 		return canonical.Sum256Hex([]byte(contents))
 	}
 	manifest := fmt.Sprintf(`{
-	  "schemaVersion": 3,
+	  "schemaVersion": 4,
   "home": { "repository": "t33n-software/repository-governance", "sha": %q },
   "class": { "qualityGates": "linux-only", "codeScanning": false, "licenseHub": false },
   "callers": [
@@ -223,7 +223,7 @@ func TestProvisionedToolchainTenantPassesTheConformanceVerifier(t *testing.T) {
 		}
 	}
 
-	provisioner := canonical.NewProvisioner(tenant, home, territory)
+	provisioner := canonical.NewProvisioner(tenant, home, territory, nil)
 	materials, err := provisioner.Apply(bindings)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)

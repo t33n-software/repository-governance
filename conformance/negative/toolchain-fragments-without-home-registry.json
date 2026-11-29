@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "home": {
     "repository": "t33n-software/repository-governance",
     "version": "v1.0.0",
@@ -31,7 +31,7 @@
     "registry": { "path": "configs/registry.json", "sha256": "1111111111111111111111111111111111111111111111111111111111111111" },
     "category": "single-project/bundler-owned",
     "artifacts": [
-      { "family": "tsconfig", "path": "tsconfig.base.json", "sha256": "2222222222222222222222222222222222222222222222222222222222222222", "fragments": ["core", "node"] }
+      { "family": "vscodeignore", "path": ".vscodeignore", "sha256": "2222222222222222222222222222222222222222222222222222222222222222", "home": "vscode-extension-governance", "fragments": ["core", "node/core"] }
     ],
     "sourceRoots": ["src"]
   }
