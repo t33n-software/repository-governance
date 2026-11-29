@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "home": {
+    "repository": "t33n-software/repository-governance",
+    "sha": "31cf2e876b3ca89bd402aa6020fd314abf6298ab"
+  },
+  "callers": [
+    {
+      "master": "hosting-platforms/github/workflows/callers/shared/dependency-review.yml",
+      "tenantFile": ".github/workflows/dependency-review.yml",
+      "class": "",
+      "sha256": "0bf23d85ee6d264c11349a14bbcd55e243833e341c17a94304b24d68e9c94f9e"
+    },
+    {
+      "master": "hosting-platforms/github/workflows/callers/shared/release-config.yml",
+      "tenantFile": ".github/workflows/release-config.yml",
+      "class": "",
+      "sha256": "f4b569c2fcddc03f040aacef27e4c72428a26e157c67671fd576e3bf944d6b2f"
+    },
+    {
+      "master": "hosting-platforms/github/workflows/callers/shared/canonical-conformance.yml",
+      "tenantFile": ".github/workflows/canonical-conformance.yml",
+      "class": "",
+      "sha256": "d5a9d0646da59a68d9ad9f6bf969c5dc9ec867a361cddb1890aa9ffdabd5c338"
+    }
+  ]
+}

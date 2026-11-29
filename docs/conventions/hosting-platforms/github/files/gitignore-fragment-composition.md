@@ -3,11 +3,7 @@
 This document is the **mechanism** surface of the canonical file family's
 gitignore topic: how the governed region is rendered, how the conformance
 verifier proves it, how the binding manifest records it, and how changes roll
-out. The **rule** — the layering model, the admission rules, the rationale
-registry, the secret-artifact boundary, and the license-family protection —
-is owned by the knowledge plane
-(`REPOSITORY_GOVERNANCE_CANONICAL_FILES_CONVENTION_REFERENCE_001`) and is
-re-referenced here, never restated.
+out.
 
 ## The fragment tree
 
@@ -17,6 +13,27 @@ root, an ecosystem area as `<area>/core.gitignore`, and a concern fragment as
 `<area>/<concern>.gitignore`. The registered fragments are discoverable by the
 single glob `files/gitignore/**/*.gitignore`; there are no in-tree version
 directories.
+
+## The placement law
+
+A pattern lives in the fragment of the lowest common ancestor of every
+ecosystem that produces it. A toolchain output that any Node.js/TypeScript
+build can produce (for example `out/` from the TypeScript default, or the
+auth-local `.npmrc`/`auth.ini` surfaces) belongs to `node/core`, never to a
+narrower concern; a surface only one delivery model produces (for example the
+`.vscode-test/` harness download directory or `*.vsix`) belongs to the concern
+fragment of that model. The cross-fragment restatement guard makes this law
+mechanical: two fragments can never carry the same pattern, because the render
+fails closed on the second one.
+
+## The anchoring convention
+
+Patterns are written unanchored by default — a leading-slash-free pattern such
+as `dist/` matches the workspace root and every nested depth, so a single
+line covers both single-project and monorepo topologies. Root anchoring (a
+leading `/`) is the exception and requires a reason (a root-only directory
+whose nested namesakes are legitimate sources); the org core carries no
+root-anchored output patterns.
 
 ## The render
 
@@ -73,7 +90,7 @@ The tenant binding manifest records the topic at schema version 2:
 
 The list is order-bearing and explicit: the core is always the first
 fragment, and a binding that omits it fails closed. The schema document lives
-at `schemas/repo-bindings/v2/repo-bindings.schema.json`; earlier major
+at `schemas/repo-bindings/v3/repo-bindings.schema.json`; earlier major
 versions stay published and immutable.
 
 ## Rollout

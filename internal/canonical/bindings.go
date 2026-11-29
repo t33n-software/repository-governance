@@ -17,11 +17,12 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"sort"
 )
 
 // BindingsSchemaVersion is the canonical repo-bindings schema version
 // published by this home.
-const BindingsSchemaVersion = 2
+const BindingsSchemaVersion = 3
 
 // QualitySchemaVersion is the config-seam schema version this verifier proves.
 const QualitySchemaVersion = 4
@@ -29,7 +30,38 @@ const QualitySchemaVersion = 4
 const (
 	maxBindingsBytes = 1 << 20
 	maxCallerCount   = 16
+	maxArtifactCount = 32
 )
+
+// byteIdentityArtifactFamilies is the closed set of byte-identity config
+// families the verifier proves; the workspace document of the derived
+// package manager is the class-four policy proof and binds through the
+// registry's derivation block instead — never through an artifact row,
+// because a second binding path for one file is a double truth.
+var byteIdentityArtifactFamilies = map[string]struct{}{
+	"tsconfig": {},
+	"vitest":   {},
+	"tsdown":   {},
+	"eslint":   {},
+}
+
+// compositionArtifactFamilies is the closed set of composition config
+// families: the tenant file renders from an ordered fragment list of its
+// provenance home and proves the rendered governed region byte-exact.
+var compositionArtifactFamilies = map[string]struct{}{
+	"vscodeignore": {},
+}
+
+// distributionClasses is the closed artifact-class axis of the manifest: the
+// distribution shape the fleet's declaration-coupling proofs bind against.
+// It is a selection, not a fact: no ecosystem contract file declares it.
+var distributionClasses = map[string]struct{}{
+	"library":          {},
+	"cli":              {},
+	"vscode-extension": {},
+	"container-image":  {},
+	"reference-hub":    {},
+}
 
 var (
 	repositoryPattern = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9-]+$`)
@@ -38,7 +70,36 @@ var (
 	versionPattern    = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	callerFilePattern = regexp.MustCompile(`^\.github/workflows/[a-z0-9-]+\.yml$`)
 	masterPattern     = regexp.MustCompile(`^hosting-platforms/github/workflows/callers/[a-z0-9-]+/[a-z0-9-]+\.yml$`)
+	categoryPattern   = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*){0,2}$`)
+	kebabNamePattern  = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 )
+
+// ArtifactFamilies lists the closed artifact family sets the decoder accepts:
+// the byte-identity families and the composition families, each sorted. The
+// home's contract test proves the schema's family enum equals this union, so
+// schema and decoder can never drift apart in one direction.
+func ArtifactFamilies() (byteIdentity []string, composition []string) {
+	byteIdentity = sortedKeys(byteIdentityArtifactFamilies)
+	composition = sortedKeys(compositionArtifactFamilies)
+	return byteIdentity, composition
+}
+
+// DistributionClasses lists the closed artifact-class axis the decoder
+// accepts, sorted. The home's contract test proves the schema's distribution
+// enum equals this set through the same lockstep direction.
+func DistributionClasses() []string {
+	return sortedKeys(distributionClasses)
+}
+
+// sortedKeys returns the map keys in sorted order for deterministic proofs.
+func sortedKeys(set map[string]struct{}) []string {
+	keys := make([]string, 0, len(set))
+	for key := range set {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
 
 // HomePin binds the home repository coordinate and its release identity. The
 // SHA is the trust anchor; the version is documentation.
@@ -54,6 +115,10 @@ type Class struct {
 	CodeScanning bool
 	LicenseHub   bool
 }
+
+// Distribution binds the optional artifact-class axis; the empty string
+// declares no distribution class and skips the declaration-coupling proofs.
+const DistributionUnset = ""
 
 // CallerBinding binds one tenant caller to its canonical master and hash.
 type CallerBinding struct {
@@ -113,11 +178,54 @@ type ToolsBinding struct {
 	CatalogVersion int
 }
 
-// Bindings is the tenant's canonical binding manifest (repo-bindings/v1).
+// TerritoryPin binds the territory home coordinate and its trust anchor. The
+// SHA is the trust anchor; the territory carries the pinned config artifacts.
+type TerritoryPin struct {
+	Repository string
+	SHA        string
+}
+
+// RegistryPin binds the territory category registry instance: its
+// territory-relative path and its content hash.
+type RegistryPin struct {
+	Path   string
+	SHA256 string
+}
+
+// ArtifactBinding binds one config artifact topic: the tenant path, its
+// config family, the content hash the verifier proves against both the tenant
+// file and the pinned artifact of the provenance home, the optional
+// provenance home (an empty home binds the toolchain territory), and the
+// ordered composition fragment list of a composition family.
+type ArtifactBinding struct {
+	Family    string
+	Path      string
+	SHA256    string
+	Home      string
+	Fragments []string
+}
+
+// ToolchainBindings binds the territory config topics. A nil binding skips
+// every config-topic proof for tenants that carry no category binding; a
+// binding without the seam's category declaration is a finding, never a
+// silent state. The binding carries selections only: the package manager and
+// the workspace document path are derived from the ecosystem package contract
+// and the tool's own resolution rule, never declared here.
+type ToolchainBindings struct {
+	Territory   TerritoryPin
+	Registry    RegistryPin
+	Category    string
+	Artifacts   []ArtifactBinding
+	SourceRoots []string
+}
+
+// Bindings is the tenant's canonical binding manifest (repo-bindings/v3).
+// Distribution carries the optional artifact-class axis.
 type Bindings struct {
 	SchemaVersion int
 	Home          HomePin
 	Class         Class
+	Distribution  string
 	Callers       []CallerBinding
 	Files         FileBindings
 	Codeowners    CodeownersBinding
@@ -126,6 +234,9 @@ type Bindings struct {
 	Conventions *ConventionsBinding
 	Quality     QualityBinding
 	Tools       ToolsBinding
+	// Toolchain carries the optional territory config-topic binding; nil
+	// skips the category proofs for tenants that bind none.
+	Toolchain *ToolchainBindings
 }
 
 // bindingsDocument is the wire form of the manifest. Unknown fields are
@@ -134,12 +245,14 @@ type bindingsDocument struct {
 	SchemaVersion int              `json:"schemaVersion"`
 	Home          homeJSON         `json:"home"`
 	Class         classJSON        `json:"class"`
+	Distribution  string           `json:"distribution"`
 	Callers       []callerJSON     `json:"callers"`
 	Files         filesJSON        `json:"files"`
 	Codeowners    codeownersJSON   `json:"codeowners"`
 	Conventions   *conventionsJSON `json:"conventions"`
 	Quality       qualityJSON      `json:"quality"`
 	Tools         toolsJSON        `json:"tools"`
+	Toolchain     *toolchainJSON   `json:"toolchain"`
 }
 
 type homeJSON struct {
@@ -200,6 +313,32 @@ type toolsJSON struct {
 	CatalogVersion int    `json:"catalogVersion"`
 }
 
+type territoryJSON struct {
+	Repository string `json:"repository"`
+	SHA        string `json:"sha"`
+}
+
+type registryJSON struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+}
+
+type artifactJSON struct {
+	Family    string   `json:"family"`
+	Path      string   `json:"path"`
+	SHA256    string   `json:"sha256"`
+	Home      string   `json:"home"`
+	Fragments []string `json:"fragments"`
+}
+
+type toolchainJSON struct {
+	Territory   territoryJSON  `json:"territory"`
+	Registry    registryJSON   `json:"registry"`
+	Category    string         `json:"category"`
+	Artifacts   []artifactJSON `json:"artifacts"`
+	SourceRoots []string       `json:"sourceRoots"`
+}
+
 // DecodeBindings strictly decodes and validates the canonical binding
 // manifest. Unknown fields, trailing documents, and invariant violations are
 // rejected with a precise field error.
@@ -233,6 +372,9 @@ func validateDocument(document bindingsDocument) (Bindings, error) {
 	if err := validateClass(document.Class); err != nil {
 		return Bindings{}, err
 	}
+	if err := validateDistribution(document.Distribution); err != nil {
+		return Bindings{}, err
+	}
 	if err := validateFiles(document.Files); err != nil {
 		return Bindings{}, err
 	}
@@ -246,6 +388,10 @@ func validateDocument(document bindingsDocument) (Bindings, error) {
 		return Bindings{}, err
 	}
 	if err := validateTools(document.Tools); err != nil {
+		return Bindings{}, err
+	}
+	toolchain, err := validateToolchain(document.Toolchain)
+	if err != nil {
 		return Bindings{}, err
 	}
 	callers, err := validateCallers(document.Callers)
@@ -274,7 +420,8 @@ func validateDocument(document bindingsDocument) (Bindings, error) {
 			CodeScanning: document.Class.CodeScanning,
 			LicenseHub:   document.Class.LicenseHub,
 		},
-		Callers: callers,
+		Distribution: document.Distribution,
+		Callers:      callers,
 		Files: FileBindings{
 			Lefthook:      FileBinding(document.Files.Lefthook),
 			Gitattributes: FileBinding(document.Files.Gitattributes),
@@ -294,6 +441,7 @@ func validateDocument(document bindingsDocument) (Bindings, error) {
 			Module:         document.Tools.Module,
 			CatalogVersion: document.Tools.CatalogVersion,
 		},
+		Toolchain: toolchain,
 	}, nil
 }
 
@@ -317,6 +465,18 @@ func validateClass(class classJSON) error {
 	default:
 		return fmt.Errorf("class.qualityGates must be full, linux-only, or pending: %q", class.QualityGates)
 	}
+}
+
+// validateDistribution validates the optional artifact-class axis; an empty
+// axis declares no class and is valid.
+func validateDistribution(distribution string) error {
+	if distribution == DistributionUnset {
+		return nil
+	}
+	if _, known := distributionClasses[distribution]; !known {
+		return fmt.Errorf("distribution must be library, cli, vscode-extension, container-image, or reference-hub: %q", distribution)
+	}
+	return nil
 }
 
 func validateCallers(callers []callerJSON) ([]CallerBinding, error) {
@@ -368,7 +528,7 @@ func validateFiles(files filesJSON) error {
 	if err := validateManifestPath("files.gitignore.path", files.Gitignore.Path); err != nil {
 		return err
 	}
-	if err := ValidateGitignoreFragments(files.Gitignore.Fragments); err != nil {
+	if err := ValidateCanonicalFragments(files.Gitignore.Fragments); err != nil {
 		return fmt.Errorf("files.gitignore.fragments %s", err)
 	}
 	if !hashPattern.MatchString(files.Gitignore.SHA256) {
@@ -426,6 +586,89 @@ func validateTools(tools toolsJSON) error {
 		return fmt.Errorf("tools.catalogVersion must equal %d", 1)
 	}
 	return nil
+}
+
+// validateToolchain validates the optional territory config-topic binding; a
+// nil binding skips the category proofs for tenants that bind none.
+func validateToolchain(toolchain *toolchainJSON) (*ToolchainBindings, error) {
+	if toolchain == nil {
+		return nil, nil
+	}
+	if !repositoryPattern.MatchString(toolchain.Territory.Repository) {
+		return nil, fmt.Errorf("toolchain.territory.repository must be an owner/repository coordinate: %q", toolchain.Territory.Repository)
+	}
+	if !shaPattern.MatchString(toolchain.Territory.SHA) {
+		return nil, errors.New("toolchain.territory.sha must be a full-length lowercase commit SHA")
+	}
+	if err := validateManifestPath("toolchain.registry.path", toolchain.Registry.Path); err != nil {
+		return nil, err
+	}
+	if !hashPattern.MatchString(toolchain.Registry.SHA256) {
+		return nil, errors.New("toolchain.registry.sha256 must be a lowercase SHA-256 hex digest")
+	}
+	if !categoryPattern.MatchString(toolchain.Category) {
+		return nil, fmt.Errorf("toolchain.category must be a hierarchical kebab category path: %q", toolchain.Category)
+	}
+	if len(toolchain.Artifacts) == 0 || len(toolchain.Artifacts) > maxArtifactCount {
+		return nil, fmt.Errorf("toolchain.artifacts must contain between 1 and %d entries", maxArtifactCount)
+	}
+	seen := make(map[string]struct{}, len(toolchain.Artifacts))
+	artifacts := make([]ArtifactBinding, 0, len(toolchain.Artifacts))
+	for _, artifact := range toolchain.Artifacts {
+		_, byteIdentity := byteIdentityArtifactFamilies[artifact.Family]
+		_, composition := compositionArtifactFamilies[artifact.Family]
+		if !byteIdentity && !composition {
+			return nil, fmt.Errorf("toolchain.artifacts family must be eslint, tsconfig, tsdown, vitest, or vscodeignore: %q", artifact.Family)
+		}
+		if err := validateManifestPath("toolchain.artifacts.path", artifact.Path); err != nil {
+			return nil, err
+		}
+		if !hashPattern.MatchString(artifact.SHA256) {
+			return nil, fmt.Errorf("toolchain.artifacts sha256 for the family %s must be a lowercase SHA-256 hex digest", artifact.Family)
+		}
+		if artifact.Home != "" && !kebabNamePattern.MatchString(artifact.Home) {
+			return nil, fmt.Errorf("toolchain.artifacts home for the family %s must be a lowercase kebab repository name: %q", artifact.Family, artifact.Home)
+		}
+		if byteIdentity && len(artifact.Fragments) > 0 {
+			return nil, fmt.Errorf("toolchain.artifacts fragments bind only on composition families, not on the byte-identity family %q", artifact.Family)
+		}
+		if composition {
+			if err := ValidateCanonicalFragments(artifact.Fragments); err != nil {
+				return nil, fmt.Errorf("toolchain.artifacts fragments for the family %s %s", artifact.Family, err)
+			}
+		}
+		key := artifact.Family + "/" + artifact.Path
+		if _, found := seen[key]; found {
+			return nil, fmt.Errorf("toolchain.artifacts must not repeat a family and path: %q", key)
+		}
+		seen[key] = struct{}{}
+		artifacts = append(artifacts, ArtifactBinding(artifact))
+	}
+	seenRoots := make(map[string]struct{}, len(toolchain.SourceRoots))
+	sourceRoots := make([]string, 0, len(toolchain.SourceRoots))
+	for _, root := range toolchain.SourceRoots {
+		if err := validateManifestPath("toolchain.sourceRoots", root); err != nil {
+			return nil, err
+		}
+		if _, found := seenRoots[root]; found {
+			return nil, fmt.Errorf("toolchain.sourceRoots must not repeat a root: %q", root)
+		}
+		seenRoots[root] = struct{}{}
+		sourceRoots = append(sourceRoots, root)
+	}
+	return &ToolchainBindings{
+		Territory: TerritoryPin{
+			Repository: toolchain.Territory.Repository,
+			SHA:        toolchain.Territory.SHA,
+		},
+		Registry: RegistryPin{
+			Path:   toolchain.Registry.Path,
+			SHA256: toolchain.Registry.SHA256,
+		},
+		Category:    toolchain.Category,
+		Artifacts:   artifacts,
+		SourceRoots: sourceRoots,
+	}, nil
 }
 
 // validateManifestPath rejects absolute paths, parent traversal, and

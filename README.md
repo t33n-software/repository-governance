@@ -2,7 +2,8 @@
 
 `repository-governance` is the canonical home of the repository surface of
 the fleet. It owns everything a repository **carries**: the reusable workflow
-payloads (`reusable-ci-go`, `reusable-codeql-go`, `reusable-dependency-review`,
+payloads (`reusable-ci-go`, `reusable-codeql-go`, `reusable-ci-node`,
+`reusable-codeql-node`, `reusable-dependency-review`,
 `reusable-release-config`, `reusable-canonical-conformance`), the composite
 actions (`setup-controlled-go`,
 `verify-canonical-files`), the
@@ -17,11 +18,11 @@ conformance verifier (`cmd/verify-canonical`) — the proof of carrying.
 |---|---|---|
 | Reusable payloads | `.github/workflows/reusable-*.yml` | The class-A execution logic, referenced by full-length SHA |
 | Composite actions | `.github/actions/` | The controlled-Go setup and the verifier shell |
-| Canonical callers | `hosting-platforms/github/workflows/callers/go/` | The thin, hash-pinned tenant adoption shape |
+| Canonical callers | `hosting-platforms/github/workflows/callers/` | The thin, hash-pinned tenant adoption shape — one directory per family (`shared/` plus the language directories), each with its own `caller-hashes.json` record |
 | Canonical files | `hosting-platforms/github/files/` | The class-C content family (byte-identical or rendered) |
 | Conformance verifier | `cmd/verify-canonical/` | The fail-closed proof-of-carrying engine |
-| Provisioning CLI | `cmd/provision-canonical/` | The write exposure of the render core — provisions a tenant's canonical surfaces from the binding manifest |
-| Verifier schemas | `schemas/{repo-bindings,caller-hashes}/v1/` | The versioned binding-manifest and hash-record contracts |
+| Provisioning CLI | `cmd/provision-canonical/` | The write exposure of the render core — provisions a tenant's canonical surfaces and the territory config artifacts of a bound toolchain section from the binding manifest |
+| Verifier schemas | `schemas/repo-bindings/`, `schemas/caller-hashes/v1/` | The versioned binding-manifest and hash-record contracts |
 | Conformance vectors | `conformance/{positive,negative}/` | The proof set for the binding-manifest decoder |
 
 ## Consumption
@@ -31,8 +32,10 @@ reference the payloads by full-length commit SHA, the canonical files, the
 tool pins (`tools/go.mod`), the schema-validated configuration seam
 (`git-governance.quality.json`), and the binding manifest
 (`repo-bindings.json`) — never copied logic. The provisioning CLI
-(`cmd/provision-canonical`) renders and writes those canonical surfaces from
-the binding manifest; the selection stays reviewable, versioned manifest
+(`cmd/provision-canonical`) renders and writes those canonical surfaces —
+and, where the manifest binds the toolchain section, the pinned territory
+config artifacts and the composed pnpm workspace document — from the
+binding manifest; the selection stays reviewable, versioned manifest
 data, and the CLI carries no selection flags. The "Canonical conformance"
 check proves the bindings fail-closed on every pull request.
 
