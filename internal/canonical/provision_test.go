@@ -14,12 +14,14 @@ import (
 type provisionFixture struct {
 	homeContents      map[string][]byte
 	territoryContents map[string][]byte
+	provenance        map[string]map[string][]byte
 	tenantContents    map[string][]byte
 	written           map[string][]byte
 	writeErr          error
 	homeErr           error
 	territoryErr      error
 	tenantErr         error
+	provenanceErr     error
 }
 
 // provisioner binds the fixture's seams; a tenant file that does not exist
@@ -43,6 +45,20 @@ func (fixture *provisionFixture) provisioner() Provisioner {
 			contents, found := fixture.territoryContents[path]
 			if !found {
 				return nil, errors.New("no such territory file: " + path)
+			}
+			return contents, nil
+		},
+		ReadProvenance: func(home, path string) ([]byte, error) {
+			if fixture.provenanceErr != nil {
+				return nil, fixture.provenanceErr
+			}
+			byPath, found := fixture.provenance[home]
+			if !found {
+				return nil, errors.New("no such provenance home: " + home)
+			}
+			contents, found := byPath[path]
+			if !found {
+				return nil, errors.New("no such provenance file: " + path)
 			}
 			return contents, nil
 		},
@@ -95,6 +111,25 @@ func provisionTestBindings(t *testing.T, conventions *ConventionsBinding) Bindin
 		Conventions: conventions,
 		Quality:     QualityBinding{Config: "git-governance.quality.json", SchemaVersion: 4},
 		Tools:       ToolsBinding{Module: "tools/go.mod", CatalogVersion: 1},
+	}
+}
+
+func TestNewProvisionerProvenanceSeam(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "fragment.txt"), []byte("bound"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	provisioner := NewProvisioner(t.TempDir(), t.TempDir(), t.TempDir(), map[string]string{"prov": home})
+	contents, err := provisioner.ReadProvenance("prov", "fragment.txt")
+	if err != nil || string(contents) != "bound" {
+		t.Fatalf("ReadProvenance = %q, %v", contents, err)
+	}
+	if _, err := provisioner.ReadProvenance("missing", "fragment.txt"); err == nil || !strings.Contains(err.Error(), "carries no checkout root") {
+		t.Fatalf("err = %v", err)
+	}
+	empty := Provisioner{}
+	if _, err := empty.renderComposition(ArtifactBinding{Family: "vscodeignore", Fragments: []string{"core"}}, PackageIdentity{}); err == nil || !strings.Contains(err.Error(), "no provenance-home read seam") {
+		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -410,7 +445,7 @@ func TestNewProvisionerReportsAnUnwritableParent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tenant, ".github"), []byte("file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := NewProvisioner(tenant, home, t.TempDir()).Apply(provisionTestBindings(t, nil))
+	_, err := NewProvisioner(tenant, home, t.TempDir(), nil).Apply(provisionTestBindings(t, nil))
 	if err == nil || !strings.Contains(err.Error(), "write .github/workflows/ci.yml") {
 		t.Fatalf("err = %v", err)
 	}
@@ -444,7 +479,7 @@ func TestNewProvisionerBindsProductionSeams(t *testing.T) {
 	}
 	bindings := provisionTestBindings(t, nil)
 	bindings.Toolchain = provisionTestToolchain(t)
-	materials, err := NewProvisioner(tenant, home, territory).Apply(bindings)
+	materials, err := NewProvisioner(tenant, home, territory, map[string]string{"vscode-extension-governance": t.TempDir()}).Apply(bindings)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -647,7 +682,26 @@ func TestPlanToolchainArtifacts(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects a composition family without an implemented render", func(t *testing.T) {
+	t.Run("materializes the rendered composition of the provenance home", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		fixture.territoryContents = territoryFixtureContents()
+		fixture.provenance = map[string]map[string][]byte{"vscode-extension-governance": testCompositionTree()}
+		bindings := provisionToolchainBindings(t)
+		bindings.Toolchain.Artifacts = append(bindings.Toolchain.Artifacts, compositionArtifactFixture(t))
+		materials, err := fixture.provisioner().Plan(bindings)
+		if err != nil {
+			t.Fatalf("Plan: %v", err)
+		}
+		material := materialByPath(t, materials, ".vscodeignore")
+		if want := string(compositionRenderFixture(t)); string(material.Contents) != want {
+			t.Fatalf("composition contents = %q, want %q", string(material.Contents), want)
+		}
+		if material.Source != "compose vscode-extension-governance core + node/core + package-manager/pnpm" {
+			t.Fatalf("source = %q", material.Source)
+		}
+	})
+
+	t.Run("rejects a composition binding without a pinned home registry", func(t *testing.T) {
 		fixture := passingProvisionFixture(t)
 		fixture.territoryContents = territoryFixtureContents()
 		bindings := provisionToolchainBindings(t)
@@ -656,10 +710,36 @@ func TestPlanToolchainArtifacts(t *testing.T) {
 			Path:      ".vscodeignore",
 			SHA256:    strings.Repeat("e", 64),
 			Home:      "vscode-extension-governance",
-			Fragments: []string{"core", "node"},
+			Fragments: []string{"core", "node/core"},
 		})
 		_, err := fixture.provisioner().Plan(bindings)
-		if err == nil || !strings.Contains(err.Error(), `no implemented composition render for the family "vscodeignore"`) {
+		if err == nil || !strings.Contains(err.Error(), "carries no pinned home registry") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("rejects a composition whose provenance home is not bound", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		fixture.territoryContents = territoryFixtureContents()
+		fixture.provenance = map[string]map[string][]byte{}
+		bindings := provisionToolchainBindings(t)
+		bindings.Toolchain.Artifacts = append(bindings.Toolchain.Artifacts, compositionArtifactFixture(t))
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "read the pinned home registry") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("rejects a diverging bound composition hash", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		fixture.territoryContents = territoryFixtureContents()
+		fixture.provenance = map[string]map[string][]byte{"vscode-extension-governance": testCompositionTree()}
+		bindings := provisionToolchainBindings(t)
+		artifact := compositionArtifactFixture(t)
+		artifact.SHA256 = strings.Repeat("0", 64)
+		bindings.Toolchain.Artifacts = append(bindings.Toolchain.Artifacts, artifact)
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "not the bound") {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -693,7 +773,7 @@ func TestPlanToolchainArtifacts(t *testing.T) {
 	})
 }
 
-func TestPlanPnpmWorkspace(t *testing.T) {
+func TestPlanWorkspacePolicy(t *testing.T) {
 	t.Run("provisions the baseline with an empty catalog for a fresh tenant", func(t *testing.T) {
 		fixture := passingProvisionFixture(t)
 		fixture.territoryContents = territoryFixtureContents()
@@ -740,7 +820,7 @@ func TestPlanPnpmWorkspace(t *testing.T) {
 		fixture.territoryContents = territoryFixtureContents()
 		delete(fixture.territoryContents, "configs/pnpm/pnpm-workspace.base.yaml")
 		_, err := fixture.provisioner().Plan(provisionToolchainBindings(t))
-		if err == nil || !strings.Contains(err.Error(), "read the territory pnpm fortress baseline") {
+		if err == nil || !strings.Contains(err.Error(), "read the territory fortress baseline") {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -750,7 +830,7 @@ func TestPlanPnpmWorkspace(t *testing.T) {
 		fixture.territoryContents = territoryFixtureContents()
 		fixture.territoryContents["configs/pnpm/pnpm-workspace.base.yaml"] = []byte("just a scalar\n")
 		_, err := fixture.provisioner().Plan(provisionToolchainBindings(t))
-		if err == nil || !strings.Contains(err.Error(), "the territory pnpm fortress baseline configs/pnpm/pnpm-workspace.base.yaml must be a valid YAML mapping") {
+		if err == nil || !strings.Contains(err.Error(), "the territory fortress baseline configs/pnpm/pnpm-workspace.base.yaml must be a valid YAML mapping") {
 			t.Fatalf("err = %v", err)
 		}
 	})

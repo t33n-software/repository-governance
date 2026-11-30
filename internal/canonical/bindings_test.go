@@ -8,7 +8,7 @@ import (
 // validBindingsJSON is the reference manifest every mutation starts from.
 func validBindingsJSON() string {
 	return `{
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "home": {
     "repository": "t33n-software/repository-governance",
     "version": "v1.0.0",
@@ -43,7 +43,7 @@ func TestDecodeBindingsAcceptsTheReferenceManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeBindings: %v", err)
 	}
-	if bindings.SchemaVersion != 3 {
+	if bindings.SchemaVersion != 4 {
 		t.Fatalf("SchemaVersion = %d", bindings.SchemaVersion)
 	}
 	if bindings.Home.Repository != "t33n-software/repository-governance" {
@@ -169,27 +169,27 @@ func TestDecodeBindingsRejections(t *testing.T) {
 	}{
 		{
 			name:    "wrong schema version",
-			mutate:  func(doc string) string { return strings.Replace(doc, `"schemaVersion": 3`, `"schemaVersion": 2`, 1) },
-			message: "schemaVersion must equal 3",
+			mutate:  func(doc string) string { return strings.Replace(doc, `"schemaVersion": 4`, `"schemaVersion": 3`, 1) },
+			message: "schemaVersion must equal 4",
 		},
 		{
 			name: "unknown distribution",
 			mutate: func(doc string) string {
-				return strings.Replace(doc, `"schemaVersion": 3,`, `"schemaVersion": 3, "distribution": "desktop-app",`, 1)
+				return strings.Replace(doc, `"schemaVersion": 4,`, `"schemaVersion": 4, "distribution": "desktop-app",`, 1)
 			},
 			message: "distribution must be library, cli, vscode-extension, container-image, or reference-hub",
 		},
 		{
 			name: "valid distribution decodes",
 			mutate: func(doc string) string {
-				return strings.Replace(doc, `"schemaVersion": 3,`, `"schemaVersion": 3, "distribution": "cli",`, 1)
+				return strings.Replace(doc, `"schemaVersion": 4,`, `"schemaVersion": 4, "distribution": "cli",`, 1)
 			},
 			message: "",
 		},
 		{
 			name: "unknown field",
 			mutate: func(doc string) string {
-				return strings.Replace(doc, `"schemaVersion": 3,`, `"schemaVersion": 3, "bogus": true,`, 1)
+				return strings.Replace(doc, `"schemaVersion": 4,`, `"schemaVersion": 4, "bogus": true,`, 1)
 			},
 			message: "known fields",
 		},

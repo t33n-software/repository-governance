@@ -12,9 +12,10 @@ import (
 )
 
 // NewVerifier binds the production seams of a Verifier: os-backed file reads
-// rooted at the tenant, home, and territory trees and the Go toolchain
-// module resolution.
-func NewVerifier(tenantRoot, homeRoot, territoryRoot string, stdout, stderr io.Writer) Verifier {
+// rooted at the tenant, home, and territory trees, os-backed reads rooted at
+// the operator-bound provenance-home checkouts, and the Go toolchain module
+// resolution.
+func NewVerifier(tenantRoot, homeRoot, territoryRoot string, provenanceRoots map[string]string, stdout, stderr io.Writer) Verifier {
 	if stdout == nil {
 		stdout = os.Stdout
 	}
@@ -28,6 +29,13 @@ func NewVerifier(tenantRoot, homeRoot, territoryRoot string, stdout, stderr io.W
 		},
 		ReadHome: func(path string) ([]byte, error) {
 			return os.ReadFile(filepath.Join(homeRoot, filepath.FromSlash(path)))
+		},
+		ReadProvenance: func(home, path string) ([]byte, error) {
+			root, bound := provenanceRoots[home]
+			if !bound {
+				return nil, fmt.Errorf("the provenance home %q carries no checkout root", home)
+			}
+			return os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
 		},
 		ReadTerritory: func(path string) ([]byte, error) {
 			return os.ReadFile(filepath.Join(territoryRoot, filepath.FromSlash(path)))

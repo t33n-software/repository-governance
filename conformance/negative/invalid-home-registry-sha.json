@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "home": {
     "repository": "t33n-software/repository-governance",
     "version": "v1.0.0",
@@ -15,16 +15,6 @@
       "file": ".github/workflows/ci.yml",
       "master": "hosting-platforms/github/workflows/callers/go/ci-full.yml",
       "sha256": "a85b8dd053153722795f614cee4c8e05045f10136eb9461a8fb9604bb6c668c4"
-    },
-    {
-      "file": ".github/workflows/codeql.yml",
-      "master": "hosting-platforms/github/workflows/callers/go/codeql.yml",
-      "sha256": "8fbf970fa214306a967ca0c3d0043f5a88b69c270b4690e2c8ff2b3a414d4d21"
-    },
-    {
-      "file": ".github/workflows/dependency-review.yml",
-      "master": "hosting-platforms/github/workflows/callers/go/dependency-review.yml",
-      "sha256": "58e8354e724039316adb5e1eac4e523037d36c5e68096e9f91bdffcbfb1def06"
     }
   ],
   "files": {
@@ -41,7 +31,7 @@
     "registry": { "path": "configs/registry.json", "sha256": "1111111111111111111111111111111111111111111111111111111111111111" },
     "category": "single-project/bundler-owned",
     "artifacts": [
-      { "family": "webpack", "path": "tsconfig.base.json", "sha256": "2222222222222222222222222222222222222222222222222222222222222222" }
+      { "family": "vscodeignore", "path": ".vscodeignore", "sha256": "2222222222222222222222222222222222222222222222222222222222222222", "home": "vscode-extension-governance", "homeRegistry": { "path": "configs/vscodeignore/registry.json", "sha256": "short" }, "fragments": ["core", "node/core"] }
     ],
     "sourceRoots": ["src"]
   }
