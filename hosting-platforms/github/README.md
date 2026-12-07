@@ -15,7 +15,7 @@ canonical callers, and the canonical file family.
 | `files/gitattributes/.gitattributes` | The byte-identical line-ending contract |
 | `files/gitignore/` | The fragment tree (`core.gitignore` plus `<area>/core.gitignore` and `<area>/<concern>.gitignore`), composed at bind time into one physical tenant file |
 | `files/lefthook/lefthook.yml` | The canonical hook core (calls only the Git CLI); bound blocks compose at render time |
-| `files/dependabot/dependabot-go.yml` | The canonical Dependabot variant for the Go ecosystem class |
+| `files/dependabot/` | The fragment tree (`core.dependabot.yml` plus `<area>/core.dependabot.yml` and `<area>/<concern>.dependabot.yml`), one area per official package ecosystem, composed at bind time into the complete governed `.github/dependabot.yml` — or declared unmanaged with a reason where no official ecosystem applies |
 | `files/codeowners/CODEOWNERS.tmpl` | The ownership template; values render from the tenant's binding manifest |
 
 The payloads and composite actions themselves live at the platform-enforced
