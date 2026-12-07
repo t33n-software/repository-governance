@@ -1,0 +1,9 @@
+# nix/core (layer 1): the Nix package references of the .nix expressions below
+# the repository root (flake.nix and plain Nix files).
+updates:
+  - package-ecosystem: nix
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

@@ -1,0 +1,9 @@
+# gitsubmodule/core (layer 1): the commit pins of the submodules registered in
+# the .gitmodules file at the repository root.
+updates:
+  - package-ecosystem: gitsubmodule
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

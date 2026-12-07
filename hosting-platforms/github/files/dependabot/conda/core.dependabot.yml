@@ -1,0 +1,9 @@
+# conda/core (layer 1): the Conda environment manifests at the repository root
+# (environment.yml).
+updates:
+  - package-ecosystem: conda
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

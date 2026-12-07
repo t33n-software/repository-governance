@@ -89,7 +89,7 @@
         "lefthook": { "$ref": "#/$defs/fileBinding" },
         "gitattributes": { "$ref": "#/$defs/fileBinding" },
         "gitignore": { "$ref": "#/$defs/gitignoreBinding" },
-        "dependabot": { "$ref": "#/$defs/fileBinding" }
+        "dependabot": { "$ref": "#/$defs/dependabotBinding" }
       }
     },
     "codeowners": {
@@ -287,6 +287,58 @@
           "description": "The hash of the rendered governed region."
         }
       }
+    },
+    "dependabotBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "fragments": {
+          "type": "array",
+          "description": "The ordered dependabot fragment list: the org core first, then ecosystem area and concern fragments of the dependabot fragment family.",
+          "minItems": 1,
+          "uniqueItems": true,
+          "prefixItems": [
+            { "const": "core", "description": "The org core fragment is always the first fragment." }
+          ],
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "description": "An ecosystem area or concern fragment (<area>/core or <area>/<concern>)."
+          }
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The hash of the rendered governed dependabot file (complete bytes; no free block exists on this surface)."
+        },
+        "managed": {
+          "type": "boolean",
+          "description": "Absent or true declares a managed binding; false declares that no official dependency ecosystem applies to the repository — the file must then be absent."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The named reason for an unmanaged binding; required exactly when managed is false."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["managed"], "properties": { "managed": { "const": false } } },
+          "then": {
+            "required": ["reason"],
+            "not": { "anyOf": [ { "required": ["fragments"] }, { "required": ["sha256"] } ] }
+          }
+        },
+        {
+          "if": { "not": { "required": ["managed"], "properties": { "managed": { "const": false } } } },
+          "then": {
+            "required": ["fragments", "sha256"],
+            "not": { "required": ["reason"] }
+          }
+        }
+      ]
     }
   }
 }

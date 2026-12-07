@@ -1,0 +1,9 @@
+# mix/core (layer 1): the Elixir package dependencies of the mix.exs manifest
+# at the repository root.
+updates:
+  - package-ecosystem: mix
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

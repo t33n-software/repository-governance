@@ -1,0 +1,10 @@
+# apm/core (layer 1): the Atom package manager manifest at the repository root.
+# The official apm ecosystem value updates the package.json dependencies of an
+# Atom package with the APM lockfile semantics.
+updates:
+  - package-ecosystem: apm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

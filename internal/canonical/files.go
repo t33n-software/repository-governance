@@ -1,7 +1,10 @@
 package canonical
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 )
 
@@ -13,7 +16,10 @@ const codeownersTemplatePath = "hosting-platforms/github/files/codeowners/CODEOW
 const codeownersToken = "{{defaultOwner}}"
 
 // fileTopics maps each byte-identical canonical file topic to its
-// home-relative master path.
+// home-relative master path. The dependabot topic left this table with the
+// fragment composition form: its binding carries a fragment list or an
+// unmanaged declaration, which a fixed master row cannot express, so it is
+// proved through verifyDependabot instead.
 var fileTopics = []struct {
 	topic    string
 	homePath string
@@ -21,7 +27,6 @@ var fileTopics = []struct {
 }{
 	{topic: "lefthook", homePath: "hosting-platforms/github/files/lefthook/lefthook.yml", binding: func(f FileBindings) FileBinding { return f.Lefthook }},
 	{topic: "gitattributes", homePath: "hosting-platforms/github/files/gitattributes/.gitattributes", binding: func(f FileBindings) FileBinding { return f.Gitattributes }},
-	{topic: "dependabot", homePath: "hosting-platforms/github/files/dependabot/dependabot-go.yml", binding: func(f FileBindings) FileBinding { return f.Dependabot }},
 }
 
 // verifyFiles proves the canonical file family: byte-identical topics compare
@@ -33,8 +38,46 @@ func (v Verifier) verifyFiles(bindings Bindings) []Finding {
 	for _, topic := range fileTopics {
 		findings = append(findings, v.verifyFileTopic(bindings.Files, topic.topic, topic.homePath, topic.binding)...)
 	}
+	findings = append(findings, v.verifyDependabot(bindings)...)
 	findings = append(findings, v.verifyGitignore(bindings)...)
 	return findings
+}
+
+// verifyDependabot proves the dependabot topic in its declared form: a
+// managed binding renders the bound fragment list fail-closed from the
+// pinned home tree, matches the bound hash, and the tenant file must equal
+// the render byte for byte (the governed file carries no free block); an
+// unmanaged binding is proven by the physical absence of the file at the
+// bound path — a present file beside managed:false is drift, never a pass.
+func (v Verifier) verifyDependabot(bindings Bindings) []Finding {
+	check := "file dependabot"
+	declared := bindings.Files.Dependabot
+	if !declared.Managed {
+		if _, err := v.ReadTenant(declared.Path); err == nil {
+			return []Finding{mismatchFinding(check,
+				fmt.Sprintf("the tenant carries %s although the manifest declares the dependabot family unmanaged (%s)", declared.Path, declared.Reason))}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return []Finding{readErrorFinding(check, declared.Path, err)}
+		}
+		return nil
+	}
+	rendered, err := RenderDependabotGovernedFile(v.ReadHome, declared.Fragments, bindings.Home.SHA)
+	if err != nil {
+		return []Finding{mismatchFinding(check, fmt.Sprintf("the bound fragments do not render: %v", err))}
+	}
+	if hash := Sum256Hex(rendered); hash != declared.SHA256 {
+		return []Finding{mismatchFinding(check,
+			fmt.Sprintf("the rendered dependabot file hash %s diverges from the bound hash %s", hash, declared.SHA256))}
+	}
+	tenantContents, err := v.ReadTenant(declared.Path)
+	if err != nil {
+		return []Finding{readErrorFinding(check, declared.Path, err)}
+	}
+	if !bytes.Equal(tenantContents, rendered) {
+		return []Finding{mismatchFinding(check,
+			fmt.Sprintf("the tenant %s diverges from the rendered governed dependabot file", declared.Path))}
+	}
+	return nil
 }
 
 // verifyFileTopic runs the proofs of one byte-identical canonical file topic.

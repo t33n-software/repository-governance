@@ -1,8 +1,12 @@
 package packaging
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/t33n-software/repository-governance/internal/canonical"
 )
 
 func TestCanonicalFileFamily(t *testing.T) {
@@ -35,18 +39,50 @@ func TestCanonicalFileFamily(t *testing.T) {
 		}
 	}
 
-	dependabot := readArtifact(t, "hosting-platforms/github/files/dependabot/dependabot-go.yml")
-	for _, ecosystem := range []string{"package-ecosystem: gomod", "package-ecosystem: github-actions", "target-branch: develop"} {
-		if !strings.Contains(dependabot, ecosystem) {
-			t.Fatalf("the dependabot variant must carry %q", ecosystem)
+}
+
+// TestDependabotFragmentTree proves the dependabot fragment library as
+// mechanism, never as a duplicated ecosystem list: the superseded monolith
+// variants are gone, the org core carries the skeleton alone, and every area
+// and concern fragment composes with the core through the renderer — which
+// fails closed on any entry that deviates from the fleet policy or the
+// official ecosystem and directory grammars. The catalog of official values
+// is documentation in the fragment tree's DESCRIPTION.md, not a compile-time
+// list here, so a new official ecosystem never requires a test edit.
+func TestDependabotFragmentTree(t *testing.T) {
+	root := filepath.Join(repoRoot(t), "hosting-platforms", "github", "files", "dependabot")
+	for _, gone := range []string{"dependabot-go.yml", "dependabot-node.yml", "dependabot-shell.yml"} {
+		if _, err := os.Stat(filepath.Join(root, gone)); !os.IsNotExist(err) {
+			t.Fatalf("the superseded dependabot master %s must not exist", gone)
 		}
 	}
-
-	dependabotNode := readArtifact(t, "hosting-platforms/github/files/dependabot/dependabot-node.yml")
-	for _, ecosystem := range []string{"package-ecosystem: npm", "package-ecosystem: github-actions", "target-branch: develop"} {
-		if !strings.Contains(dependabotNode, ecosystem) {
-			t.Fatalf("the dependabot node variant must carry %q", ecosystem)
+	areas := 0
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".dependabot.yml") {
+			return nil
+		}
+		relative, relErr := filepath.Rel(root, path)
+		if relErr != nil {
+			return relErr
+		}
+		fragment := filepath.ToSlash(relative)
+		if fragment == "core.dependabot.yml" {
+			return nil
+		}
+		areas++
+		if _, err := canonical.RenderDependabotGovernedFile(readHomeArtifact(t), []string{"core", strings.TrimSuffix(fragment, ".dependabot.yml")}, gitignoreGoldenPin); err != nil {
+			t.Errorf("the fragment %s must compose with the core: %v", fragment, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk the dependabot fragment tree: %v", err)
+	}
+	if areas < 34 {
+		t.Fatalf("the fragment library must cover the official ecosystem catalog, got %d area fragments", areas)
 	}
 }
 

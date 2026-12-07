@@ -105,7 +105,12 @@ func provisionTestBindings(t *testing.T, conventions *ConventionsBinding) Bindin
 				Fragments: []string{"core", "go/core"},
 				SHA256:    Sum256Hex(gitignoreRenderedFixture(t)),
 			},
-			Dependabot: FileBinding{Path: ".github/dependabot.yml", SHA256: Sum256Hex([]byte("dependabot-core"))},
+			Dependabot: DependabotBinding{
+				Path:      ".github/dependabot.yml",
+				Fragments: []string{"core", "gomod/core"},
+				SHA256:    Sum256Hex(dependabotRenderedFixture(t)),
+				Managed:   true,
+			},
 		},
 		Codeowners:  CodeownersBinding{Path: ".github/CODEOWNERS", DefaultOwner: "@CyberT33N"},
 		Conventions: conventions,
@@ -142,10 +147,12 @@ func passingProvisionFixture(t *testing.T) *provisionFixture {
 		"hosting-platforms/github/workflows/callers/go/ci.yml":        []byte("caller-master"),
 		"hosting-platforms/github/files/lefthook/lefthook.yml":        []byte("lefthook-core"),
 		"hosting-platforms/github/files/gitattributes/.gitattributes": []byte("gitattributes-core"),
-		"hosting-platforms/github/files/dependabot/dependabot-go.yml": []byte("dependabot-core"),
 		"hosting-platforms/github/files/codeowners/CODEOWNERS.tmpl":   []byte("# contract\n\n* {{defaultOwner}}\n"),
 	}
 	for path, contents := range gitignoreFixtureHome() {
+		homeContents[path] = contents
+	}
+	for path, contents := range dependabotFixtureHome() {
 		homeContents[path] = contents
 	}
 	return &provisionFixture{
@@ -179,7 +186,7 @@ func TestPlanMaterializesEveryBoundSurface(t *testing.T) {
 		{Path: ".github/workflows/ci.yml", Contents: []byte("caller-master"), Source: "master hosting-platforms/github/workflows/callers/go/ci.yml"},
 		{Path: "lefthook.yml", Contents: []byte("lefthook-core"), Source: "master hosting-platforms/github/files/lefthook/lefthook.yml"},
 		{Path: ".gitattributes", Contents: []byte("gitattributes-core"), Source: "master hosting-platforms/github/files/gitattributes/.gitattributes"},
-		{Path: ".github/dependabot.yml", Contents: []byte("dependabot-core"), Source: "master hosting-platforms/github/files/dependabot/dependabot-go.yml"},
+		{Path: ".github/dependabot.yml", Contents: dependabotRenderedFixture(t), Source: "render dependabot core + gomod/core"},
 		{Path: ".gitignore", Contents: rendered, Source: "render gitignore core + go/core"},
 		{Path: ".github/CODEOWNERS", Contents: []byte("# contract\n\n* @CyberT33N\n"), Source: "render hosting-platforms/github/files/codeowners/CODEOWNERS.tmpl"},
 	}
@@ -228,6 +235,91 @@ func TestPlanRejectsAnUnreadableFileTopicMaster(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "read the canonical lefthook master") {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+// TestPlanDependabot proves the write exposure of the adoption-union class:
+// the managed binding materializes the rendered governed file after the hash
+// proof; the unmanaged binding provisions nothing and refuses a stale tenant
+// file, so the plan never leaves governed content the verifier would fail.
+func TestPlanDependabot(t *testing.T) {
+	rendered := func(t *testing.T) []byte { return dependabotRenderedFixture(t) }
+
+	t.Run("materializes the rendered governed file", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		materials, err := fixture.provisioner().Plan(provisionTestBindings(t, nil))
+		if err != nil {
+			t.Fatalf("Plan: %v", err)
+		}
+		material := materialByPath(t, materials, ".github/dependabot.yml")
+		if string(material.Contents) != string(rendered(t)) {
+			t.Fatalf("dependabot contents = %q", string(material.Contents))
+		}
+		if material.Source != "render dependabot core + gomod/core" {
+			t.Fatalf("source = %q", material.Source)
+		}
+	})
+
+	t.Run("rejects a diverging rendered hash", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot.SHA256 = strings.Repeat("0", 64)
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "the rendered dependabot file hashes") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("rejects an unknown fragment", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot.Fragments = []string{"core", "unknown/area"}
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "the bound dependabot fragments do not render") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("an unmanaged binding provisions nothing", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		materials, err := fixture.provisioner().Plan(bindings)
+		if err != nil {
+			t.Fatalf("Plan: %v", err)
+		}
+		for _, material := range materials {
+			if material.Path == ".github/dependabot.yml" {
+				t.Fatal("an unmanaged binding must not materialize the governed file")
+			}
+		}
+	})
+
+	t.Run("an unmanaged binding refuses a stale tenant file", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		fixture.tenantContents[".github/dependabot.yml"] = []byte("stale governed file\n")
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "declares dependabot unmanaged; remove the file first") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("an unmanaged binding propagates a tenant read error", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		provisioner := fixture.provisioner()
+		provisioner.ReadTenant = func(path string) ([]byte, error) {
+			if path == ".github/dependabot.yml" {
+				return nil, errors.New("boom")
+			}
+			return nil, fs.ErrNotExist
+		}
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		if _, err := provisioner.Plan(bindings); err == nil || !strings.Contains(err.Error(), "read the tenant .github/dependabot.yml: boom") {
+			t.Fatalf("err = %v", err)
+		}
+	})
 }
 
 func TestPlanGitignore(t *testing.T) {

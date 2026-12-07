@@ -1,0 +1,9 @@
+# vcpkg/core (layer 1): the C and C++ package dependencies of the vcpkg.json
+# manifest at the repository root.
+updates:
+  - package-ecosystem: vcpkg
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

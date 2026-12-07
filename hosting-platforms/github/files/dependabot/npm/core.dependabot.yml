@@ -1,0 +1,10 @@
+# npm/core (layer 1): the JavaScript/TypeScript package manifests at the
+# repository root. The official npm ecosystem value also carries the pnpm and
+# yarn manifests, so one area fragment serves the whole family.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

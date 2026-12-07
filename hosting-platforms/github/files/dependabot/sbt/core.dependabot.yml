@@ -1,0 +1,9 @@
+# sbt/core (layer 1): the Scala package dependencies of the build.sbt and
+# project manifests below the repository root.
+updates:
+  - package-ecosystem: sbt
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

@@ -19,6 +19,7 @@ The sibling areas split the remaining responsibilities:
 | Document | Rule |
 |---|---|
 | [`fragment-catalog-discipline.md`](fragment-catalog-discipline.md) | Every fragment pattern stays inside the closed dialect-safe form set (brace expansion is forbidden), and every catalog change adds capability rows instead of deleting them — an adoption default is a preference, never a deletion. |
+| [`binding-class-taxonomy.md`](binding-class-taxonomy.md) | Every `files` topic binds through exactly one of the three binding classes (byte-identity, mandated-fragment, adoption-union); the class owns the field vocabulary (`managed`, `reason`), a new topic selects a class instead of inventing a binding shape, and capability absence is a declared class proven by physical absence — never an empty placeholder artifact. |
 
 ## Boundary
 

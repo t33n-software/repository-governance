@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 )
 
@@ -136,14 +137,34 @@ type GitignoreBinding struct {
 	SHA256    string
 }
 
+// DependabotBinding binds the dependabot topic in one of two mutually
+// exclusive forms. A managed binding carries the tenant path, the ordered
+// fragment list, and the hash of the rendered governed file: the governed
+// file has no free project block, so the hash proves the complete bytes.
+// An unmanaged binding (Managed false) names the tenant path plus the
+// reason no official dependency ecosystem applies to the repository; the
+// verifier then proves the physical absence of the file at that path. The
+// two forms are the adoption-union binding class; its law and field
+// vocabulary are documented in
+// docs/conventions/canonical-file-family/binding-class-taxonomy.md.
+type DependabotBinding struct {
+	Path      string
+	Fragments []string
+	SHA256    string
+	Managed   bool
+	Reason    string
+}
+
 // FileBindings carries the canonical file topics. The byte-identical topics
 // compare by hash; the gitignore topic composes at bind time from the bound
-// fragment list and proves the rendered governed region byte-exact.
+// fragment list and proves the rendered governed region byte-exact; the
+// dependabot topic composes the same way from its own fragment family, or
+// declares the family unmanaged.
 type FileBindings struct {
 	Lefthook      FileBinding
 	Gitattributes FileBinding
 	Gitignore     GitignoreBinding
-	Dependabot    FileBinding
+	Dependabot    DependabotBinding
 }
 
 // CodeownersBinding binds the ownership render values.
@@ -284,11 +305,30 @@ type gitignoreJSON struct {
 	SHA256    string   `json:"sha256"`
 }
 
+// adoptionUnionJSON is the wire form of an adoption-union class binding: the
+// managed form carries the ordered fragment list plus the rendered-file hash;
+// the unmanaged form declares managed false together with a named reason and
+// carries neither fragments nor a hash. The class is defined in
+// docs/conventions/canonical-file-family/binding-class-taxonomy.md; the
+// dependabot topic is its first member, and every future content-dependent
+// files topic selects this class instead of inventing a new binding shape.
+type adoptionUnionJSON struct {
+	Path      string   `json:"path"`
+	Fragments []string `json:"fragments"`
+	SHA256    string   `json:"sha256"`
+	Managed   *bool    `json:"managed"`
+	Reason    string   `json:"reason"`
+}
+
+// filesJSON is the wire form of the canonical file bindings. The byte-
+// identical topics bind through fileJSON, the mandated-fragment topic through
+// gitignoreJSON, and the adoption-union topics through adoptionUnionJSON —
+// the three binding classes of the family, never a per-topic invention.
 type filesJSON struct {
-	Lefthook      fileJSON      `json:"lefthook"`
-	Gitattributes fileJSON      `json:"gitattributes"`
-	Gitignore     gitignoreJSON `json:"gitignore"`
-	Dependabot    fileJSON      `json:"dependabot"`
+	Lefthook      fileJSON          `json:"lefthook"`
+	Gitattributes fileJSON          `json:"gitattributes"`
+	Gitignore     gitignoreJSON     `json:"gitignore"`
+	Dependabot    adoptionUnionJSON `json:"dependabot"`
 }
 
 type codeownersJSON struct {
@@ -427,7 +467,7 @@ func validateDocument(document bindingsDocument) (Bindings, error) {
 			Lefthook:      FileBinding(document.Files.Lefthook),
 			Gitattributes: FileBinding(document.Files.Gitattributes),
 			Gitignore:     GitignoreBinding(document.Files.Gitignore),
-			Dependabot:    FileBinding(document.Files.Dependabot),
+			Dependabot:    dependabotBindingFrom(document.Files.Dependabot),
 		},
 		Codeowners: CodeownersBinding{
 			Path:         document.Codeowners.Path,
@@ -517,7 +557,6 @@ func validateFiles(files filesJSON) error {
 	}{
 		{name: "lefthook", binding: files.Lefthook},
 		{name: "gitattributes", binding: files.Gitattributes},
-		{name: "dependabot", binding: files.Dependabot},
 	} {
 		if err := validateManifestPath("files."+topic.name+".path", topic.binding.Path); err != nil {
 			return err
@@ -535,7 +574,58 @@ func validateFiles(files filesJSON) error {
 	if !hashPattern.MatchString(files.Gitignore.SHA256) {
 		return errors.New("files.gitignore.sha256 must be a lowercase SHA-256 hex digest")
 	}
+	return validateAdoptionUnion("files.dependabot", files.Dependabot)
+}
+
+// validateAdoptionUnion validates the two exclusive forms of the adoption-
+// union binding class for one topic's field prefix: a managed binding
+// requires the ordered fragment list plus the rendered-file hash and forbids
+// the exception justification; an unmanaged binding forbids both composition
+// fields and requires a named reason. An omitted managed flag declares the
+// managed form, so every existing manifest keeps its meaning. The vocabulary
+// law lives in
+// docs/conventions/canonical-file-family/binding-class-taxonomy.md; every
+// future adoption-union topic calls this same motif.
+func validateAdoptionUnion(fieldPrefix string, binding adoptionUnionJSON) error {
+	if err := validateManifestPath(fieldPrefix+".path", binding.Path); err != nil {
+		return err
+	}
+	if binding.Managed != nil && !*binding.Managed {
+		if len(binding.Fragments) > 0 {
+			return errors.New(fieldPrefix + ": an unmanaged binding must not carry fragments")
+		}
+		if binding.SHA256 != "" {
+			return errors.New(fieldPrefix + ": an unmanaged binding must not carry a sha256")
+		}
+		if binding.Reason == "" {
+			return errors.New(fieldPrefix + ".reason must name the reason no official ecosystem applies when managed is false")
+		}
+		return nil
+	}
+	if binding.Reason != "" {
+		return errors.New(fieldPrefix + ": a managed binding must not carry a reason; the justification of the exception has no meaning on the managed form")
+	}
+	if len(binding.Fragments) == 0 {
+		return errors.New(fieldPrefix + ": a managed binding must carry at least the core fragment")
+	}
+	if err := ValidateCanonicalFragments(binding.Fragments); err != nil {
+		return fmt.Errorf("%s.fragments %s", fieldPrefix, err)
+	}
+	if !hashPattern.MatchString(binding.SHA256) {
+		return errors.New(fieldPrefix + ".sha256 must be a lowercase SHA-256 hex digest")
+	}
 	return nil
+}
+
+// dependabotBindingFrom converts the wire form into the domain binding.
+func dependabotBindingFrom(binding adoptionUnionJSON) DependabotBinding {
+	return DependabotBinding{
+		Path:      binding.Path,
+		Fragments: slices.Clone(binding.Fragments),
+		SHA256:    binding.SHA256,
+		Managed:   binding.Managed == nil || *binding.Managed,
+		Reason:    binding.Reason,
+	}
 }
 
 func validateCodeowners(codeowners codeownersJSON) error {

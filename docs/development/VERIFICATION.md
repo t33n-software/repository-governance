@@ -53,12 +53,17 @@ On a tenant pull request it proves, fail-closed:
    setup action resolve fail-closed and install exactly through
    `go-version` (never the `go` directive, never the latest patch);
 4. the canonical file family matches the bound hashes — byte-identical for
-   `lefthook.yml`, `.gitattributes`, and `dependabot.yml`; the `.gitignore`
-   topic re-renders the bound fragment list from the pinned home tree and
-   proves the rendered governed region byte-exact against the bound hash and
-   as a verbatim prefix of the tenant file — and, where the license-hub class
-   is bound, the composed tenant file is proven to never ignore the protected
-   license family;
+   `lefthook.yml` and `.gitattributes`; the `.gitignore` topic re-renders the
+   bound fragment list from the pinned home tree and proves the rendered
+   governed region byte-exact against the bound hash and as a verbatim prefix
+   of the tenant file; the `.github/dependabot.yml` topic re-renders its bound
+   fragment list and proves the complete governed file byte-equal against the
+   bound hash (the governed file carries no free block), while an unmanaged
+   binding of the adoption-union class is proven by the physical absence of
+   the file at the bound path (the class law:
+   `docs/conventions/canonical-file-family/binding-class-taxonomy.md`) —
+   and, where the license-hub class is bound, the composed tenant file is
+   proven to never ignore the protected license family;
 5. `.github/CODEOWNERS` is the exact materialization of the canonical template
    with the manifest's values;
 6. the canonical tool catalog carries its bound `$schema` identity — asserted
@@ -159,7 +164,11 @@ master's absence, the mark freedom, and the org core's secret-artifact
 coverage), the golden renders of every registered fragment set, the
 composition invariants (the overlap guard and the pattern-free committed
 lockfile policy fragment), the home's own `.gitignore` as the rendered
-composition of its bound fragments at its bound pin, the
+composition of its bound fragments at its bound pin, the dependabot fragment
+tree (the superseded monolith masters' absence and every area fragment's
+composition with the core through the renderer's fail-closed policy proofs),
+the home's own `.github/dependabot.yml` as the rendered composition of its
+bound fragments at its bound pin, the
 CODEOWNERS template and its materialization, the conventions README template
 (token surface, value freedom, canonical section structure), the schema
 conformance, the
