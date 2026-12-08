@@ -6,6 +6,16 @@ import (
 	"testing"
 )
 
+// failingMarshalFragment is the encode-error fixture: the YAML library reports
+// a MarshalYAML failure as an Encode error, while an undocumentable type
+// panics — the seam converts both shapes into one fail-closed encode error.
+type failingMarshalFragment struct{}
+
+// MarshalYAML fails deterministically so the seam's error branch is reachable.
+func (failingMarshalFragment) MarshalYAML() (any, error) {
+	return nil, errors.New("the fixture marshaler fails")
+}
+
 // The binding-class law this fragment family implements (including the
 // managed/reason vocabulary and the absence proof) is documented in
 // docs/conventions/canonical-file-family/binding-class-taxonomy.md; these
@@ -53,7 +63,13 @@ func TestDependabotEncodeSeam(t *testing.T) {
 		}
 	})
 
-	t.Run("the default seam surfaces a marshal failure", func(t *testing.T) {
+	t.Run("the default seam surfaces a marshal error", func(t *testing.T) {
+		if _, err := dependabotEncode(map[string]any{"updates": failingMarshalFragment{}}); err == nil || !strings.Contains(err.Error(), "encode the governed dependabot document: the fixture marshaler fails") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("the default seam converts a library panic fail-closed", func(t *testing.T) {
 		if _, err := dependabotEncode(map[string]any{"updates": func() {}}); err == nil || !strings.Contains(err.Error(), "encode the governed dependabot document") {
 			t.Fatalf("err = %v", err)
 		}
@@ -118,6 +134,84 @@ func TestRenderDependabotGovernedFileDevcontainersDirectory(t *testing.T) {
 	}
 	if !strings.Contains(string(rendered), "directory: /.devcontainer") {
 		t.Fatalf("the devcontainers entry must carry its official directory:\n%s", rendered)
+	}
+}
+
+// TestValidateAdoptionUnion proves every branch of the class motif directly:
+// the shared path check, the three unmanaged exclusions plus its accepted
+// form, the managed-side reason rejection, the fragment and hash requirements,
+// and the accepted managed form. The motif serves every adoption-union topic
+// under docs/conventions/canonical-file-family/binding-class-taxonomy.md, so
+// its proof runs against the motif itself, not only through manifest vectors.
+func TestValidateAdoptionUnion(t *testing.T) {
+	managedFalse, managedTrue := false, true
+	tests := []struct {
+		name    string
+		binding adoptionUnionJSON
+		message string
+	}{
+		{
+			name:    "bad path",
+			binding: adoptionUnionJSON{Path: "../escape", Fragments: []string{"core"}, SHA256: strings.Repeat("a", 64)},
+			message: "files.dependabot.path must not contain parent traversal",
+		},
+		{
+			name:    "unmanaged with fragments",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", Managed: &managedFalse, Reason: "none applies", Fragments: []string{"core"}},
+			message: "an unmanaged binding must not carry fragments",
+		},
+		{
+			name:    "unmanaged with sha256",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", Managed: &managedFalse, Reason: "none applies", SHA256: strings.Repeat("a", 64)},
+			message: "an unmanaged binding must not carry a sha256",
+		},
+		{
+			name:    "unmanaged missing reason",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", Managed: &managedFalse},
+			message: "files.dependabot.reason must name the reason",
+		},
+		{
+			name:    "unmanaged accepted",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", Managed: &managedFalse, Reason: "none applies"},
+		},
+		{
+			name:    "managed explicit with reason",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", Managed: &managedTrue, Reason: "shadow metadata", Fragments: []string{"core"}, SHA256: strings.Repeat("a", 64)},
+			message: "a managed binding must not carry a reason",
+		},
+		{
+			name:    "managed without fragments",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", SHA256: strings.Repeat("a", 64)},
+			message: "a managed binding must carry at least the core fragment",
+		},
+		{
+			name:    "managed with an invalid fragment name",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", Fragments: []string{"core", "Bad Fragment"}, SHA256: strings.Repeat("a", 64)},
+			message: "files.dependabot.fragments must be a canonical fragment name",
+		},
+		{
+			name:    "managed with a bad hash",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", Fragments: []string{"core"}, SHA256: "aa"},
+			message: "files.dependabot.sha256 must be a lowercase SHA-256 hex digest",
+		},
+		{
+			name:    "managed accepted",
+			binding: adoptionUnionJSON{Path: ".github/dependabot.yml", Fragments: []string{"core", "gomod/core"}, SHA256: strings.Repeat("a", 64)},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := validateAdoptionUnion("files.dependabot", test.binding)
+			if test.message == "" {
+				if err != nil {
+					t.Fatalf("expected acceptance, got %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.message) {
+				t.Fatalf("err = %v, want %q", err, test.message)
+			}
+		})
 	}
 }
 

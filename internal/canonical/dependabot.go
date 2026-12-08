@@ -114,20 +114,21 @@ func validateDependabotEntry(fragment string, entry dependabotUpdate) error {
 
 // dependabotEncode is the encoder seam of the governed document. The default
 // binds the YAML authority of the file family: a typed round-trip with
-// two-space indentation and an explicit Close, so a broken stream can never
-// truncate the governed bytes. A YAML library panic on hostile input is
-// converted fail-closed into the encode error — the render core never
-// crashes the verifier or the provisioning CLI. Tests replace the seam to
-// prove the render's encode-error path.
+// two-space indentation and an explicit stream Close, so a broken stream can
+// never truncate the governed bytes. A failed Encode and a failed Close carry
+// one error variable, and a YAML library panic on hostile input converts
+// fail-closed into the same encode error — the render core never crashes the
+// verifier or the provisioning CLI. Tests replace the seam to prove the
+// render's encode-error path.
 var dependabotEncode = func(document any) (contents []byte, err error) {
-	var out bytes.Buffer
-	encoder := yaml.NewEncoder(&out)
-	encoder.SetIndent(2)
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			contents, err = nil, fmt.Errorf("encode the governed dependabot document: %v", recovered)
 		}
 	}()
+	var out bytes.Buffer
+	encoder := yaml.NewEncoder(&out)
+	encoder.SetIndent(2)
 	err = encoder.Encode(document)
 	if closeErr := encoder.Close(); err == nil {
 		err = closeErr
