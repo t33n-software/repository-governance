@@ -1,0 +1,10 @@
+# docker-compose/core (layer 1): the image references of the compose files
+# below the repository root. Distinct from docker/core: compose manifests are a
+# separate official ecosystem value with their own update surface.
+updates:
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

@@ -1,0 +1,12 @@
+# github-actions/core (layer 1, platform-level): the `uses:` pins of every
+# workflow file of the repository. It is not a language fallback: it applies to
+# every repository that carries GitHub Actions, whatever language its code
+# speaks, and it is the only dependabot surface a repository without any
+# package manifest can still lawfully bind.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

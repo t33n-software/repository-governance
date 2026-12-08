@@ -29,7 +29,8 @@ carries no selection flags.
 | Surface | Mechanism |
 |---|---|
 | Bound callers | byte-identical copies of the canonical masters, hash-proven before the write |
-| `lefthook.yml`, `.gitattributes`, `.github/dependabot.yml` | byte-identical copies of the home masters, hash-proven before the write |
+| `lefthook.yml`, `.gitattributes` | byte-identical copies of the home masters, hash-proven before the write |
+| `.github/dependabot.yml` | the complete governed file rendered from the bound dependabot fragment list at the bound home pin, hash-proven byte-exact before the write; on the unmanaged form of the adoption-union class (the class law: `docs/conventions/canonical-file-family/binding-class-taxonomy.md`) the family provisions nothing and a stale tenant file beside `managed: false` is refused |
 | `.gitignore` | the governed region rendered from the bound fragment list at the bound home pin, with the tenant's free project block preserved below the mark; unmarked existing content is never overwritten |
 | `.github/CODEOWNERS` | the render of the canonical template with the manifest's owner values |
 | The rule-sets conventions README | the render of the canonical template where the manifest binds the family |

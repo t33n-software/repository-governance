@@ -1,0 +1,10 @@
+# gomod/tools (layer 2, concern): the integrity-pinned tooling module below
+# /tools that every governed tenant carries for the verifier, the provisioning
+# CLI and the fleet governance tooling.
+updates:
+  - package-ecosystem: gomod
+    directory: /tools
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

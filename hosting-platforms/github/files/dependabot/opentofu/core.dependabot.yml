@@ -1,0 +1,10 @@
+# opentofu/core (layer 1): the registry modules and providers of the OpenTofu
+# configuration files below the repository root. Distinct from terraform/core:
+# OpenTofu is its own official ecosystem value.
+updates:
+  - package-ecosystem: opentofu
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

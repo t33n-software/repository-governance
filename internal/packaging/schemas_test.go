@@ -99,6 +99,22 @@ func TestRepoBindingsSchemaDecoderLockstep(t *testing.T) {
 					} `json:"fragments"`
 				} `json:"properties"`
 			} `json:"gitignoreBinding"`
+			DependabotBinding struct {
+				Properties struct {
+					Fragments struct {
+						Items struct {
+							Pattern string `json:"pattern"`
+						} `json:"items"`
+					} `json:"fragments"`
+					Managed struct {
+						Type string `json:"type"`
+					} `json:"managed"`
+					Reason struct {
+						Type      string `json:"type"`
+						MinLength int    `json:"minLength"`
+					} `json:"reason"`
+				} `json:"properties"`
+			} `json:"dependabotBinding"`
 		} `json:"$defs"`
 	}
 	if err := json.Unmarshal([]byte(contents), &schema); err != nil {
@@ -112,6 +128,18 @@ func TestRepoBindingsSchemaDecoderLockstep(t *testing.T) {
 	}
 	if got := schema.Defs.GitignoreBinding.Properties.Fragments.Items.Pattern; got != canonical.CompositionFragmentGrammar() {
 		t.Fatalf("the schema gitignore fragments pattern %q diverges from the canonical grammar %q", got, canonical.CompositionFragmentGrammar())
+	}
+	if got := schema.Defs.DependabotBinding.Properties.Fragments.Items.Pattern; got != canonical.CompositionFragmentGrammar() {
+		t.Fatalf("the schema dependabot fragments pattern %q diverges from the canonical grammar %q", got, canonical.CompositionFragmentGrammar())
+	}
+	// The adoption-union vocabulary is locked in both directions: the managed
+	// flag is a boolean and the reason is a non-empty string, exactly what
+	// validateAdoptionUnion decodes.
+	if schema.Defs.DependabotBinding.Properties.Managed.Type != "boolean" {
+		t.Fatalf("the schema dependabot managed flag must be a boolean, got %q", schema.Defs.DependabotBinding.Properties.Managed.Type)
+	}
+	if schema.Defs.DependabotBinding.Properties.Reason.Type != "string" || schema.Defs.DependabotBinding.Properties.Reason.MinLength != 1 {
+		t.Fatalf("the schema dependabot reason must be a non-empty string, got %+v", schema.Defs.DependabotBinding.Properties.Reason)
 	}
 	gotDistribution := append([]string{}, schema.Properties.Distribution.Enum...)
 	sort.Strings(gotDistribution)

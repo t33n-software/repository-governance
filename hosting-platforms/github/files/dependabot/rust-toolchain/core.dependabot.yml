@@ -1,0 +1,10 @@
+# rust-toolchain/core (layer 1): the Rust toolchain version pinned in the
+# rust-toolchain.toml manifest at the repository root. Distinct from cargo/core:
+# this ecosystem updates the toolchain itself, not the crate dependencies.
+updates:
+  - package-ecosystem: rust-toolchain
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

@@ -66,6 +66,10 @@ func (p Provisioner) Plan(bindings Bindings) ([]Materialization, error) {
 	if err != nil {
 		return nil, err
 	}
+	materials, err = p.planDependabot(bindings, materials)
+	if err != nil {
+		return nil, err
+	}
 	materials, err = p.planGitignore(bindings, materials)
 	if err != nil {
 		return nil, err
@@ -127,6 +131,37 @@ func (p Provisioner) planFileTopics(bindings Bindings, materials []Materializati
 		}
 		materials = append(materials, Materialization{Path: binding.Path, Contents: master, Source: "master " + topic.homePath})
 	}
+	return materials, nil
+}
+
+// planDependabot materializes the composed tenant dependabot file: the
+// governed file rendered from the bound fragment list at the bound home pin
+// and proven against the bound hash, written as the complete file (no free
+// block exists on this surface). An unmanaged binding provisions nothing, but
+// a stale tenant file beside managed:false is refused — the plan never leaves
+// governed content behind that the verifier would then fail.
+func (p Provisioner) planDependabot(bindings Bindings, materials []Materialization) ([]Materialization, error) {
+	binding := bindings.Files.Dependabot
+	if !binding.Managed {
+		if _, err := p.ReadTenant(binding.Path); err == nil {
+			return nil, fmt.Errorf("the tenant %s exists although the manifest declares dependabot unmanaged; remove the file first", binding.Path)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("read the tenant %s: %w", binding.Path, err)
+		}
+		return materials, nil
+	}
+	rendered, err := RenderDependabotGovernedFile(p.ReadHome, binding.Fragments, bindings.Home.SHA)
+	if err != nil {
+		return nil, fmt.Errorf("the bound dependabot fragments do not render: %w", err)
+	}
+	if hash := Sum256Hex(rendered); hash != binding.SHA256 {
+		return nil, fmt.Errorf("the rendered dependabot file hashes %s, not the bound %s", hash, binding.SHA256)
+	}
+	materials = append(materials, Materialization{
+		Path:     binding.Path,
+		Contents: rendered,
+		Source:   "render dependabot " + strings.Join(binding.Fragments, " + "),
+	})
 	return materials, nil
 }
 

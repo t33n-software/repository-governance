@@ -1,0 +1,9 @@
+# julia/core (layer 1): the Julia package dependencies of the Project.toml
+# manifest at the repository root.
+updates:
+  - package-ecosystem: julia
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

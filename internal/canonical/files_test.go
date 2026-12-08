@@ -2,6 +2,7 @@ package canonical
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,13 +55,45 @@ func gitignoreRenderedFixture(t *testing.T) []byte {
 	return rendered
 }
 
+// dependabotRenderedFixture renders the fixture tree's governed dependabot
+// file at the canonical test home pin.
+func dependabotRenderedFixture(t *testing.T) []byte {
+	t.Helper()
+	rendered, err := RenderDependabotGovernedFile(readDependabotFixture(dependabotFixtureHome()), []string{"core", "gomod/core"}, testHomeSHA)
+	if err != nil {
+		t.Fatalf("RenderDependabotGovernedFile: %v", err)
+	}
+	return rendered
+}
+
+// verifierWithAbsence swaps the fixture's tenant reader for the production
+// read semantics the unmanaged binding's physical-absence proof requires: a
+// missing file surfaces fs.ErrNotExist, not the fixture's generic not-found
+// error. The class law lives in
+// docs/conventions/canonical-file-family/binding-class-taxonomy.md.
+func (fixture filesFixture) verifierWithAbsence() Verifier {
+	verifier := fixture.verifier()
+	contents := fixture.tenantContents
+	verifier.ReadTenant = func(path string) ([]byte, error) {
+		if fixture.tenantErr != nil {
+			return nil, fixture.tenantErr
+		}
+		data, found := contents[path]
+		if !found {
+			return nil, fs.ErrNotExist
+		}
+		return data, nil
+	}
+	return verifier
+}
+
 func canonicalFileBindings(t *testing.T) FileBindings {
 	t.Helper()
 	return FileBindings{
 		Lefthook:      FileBinding{Path: "lefthook.yml", SHA256: Sum256Hex([]byte("lefthook-core"))},
 		Gitattributes: FileBinding{Path: ".gitattributes", SHA256: Sum256Hex([]byte("gitattributes-core"))},
 		Gitignore:     GitignoreBinding{Path: ".gitignore", Fragments: []string{"core", "go/core"}, SHA256: Sum256Hex(gitignoreRenderedFixture(t))},
-		Dependabot:    FileBinding{Path: ".github/dependabot.yml", SHA256: Sum256Hex([]byte("dependabot-core"))},
+		Dependabot:    DependabotBinding{Path: ".github/dependabot.yml", Fragments: []string{"core", "gomod/core"}, SHA256: Sum256Hex(dependabotRenderedFixture(t)), Managed: true},
 	}
 }
 
@@ -79,10 +112,12 @@ func passingFilesFixture(t *testing.T) filesFixture {
 	homeContents := map[string][]byte{
 		"hosting-platforms/github/files/lefthook/lefthook.yml":        []byte("lefthook-core"),
 		"hosting-platforms/github/files/gitattributes/.gitattributes": []byte("gitattributes-core"),
-		"hosting-platforms/github/files/dependabot/dependabot-go.yml": []byte("dependabot-core"),
 		"hosting-platforms/github/files/codeowners/CODEOWNERS.tmpl":   []byte("# contract\n\n* {{defaultOwner}}\n"),
 	}
 	for path, contents := range gitignoreFixtureHome() {
+		homeContents[path] = contents
+	}
+	for path, contents := range dependabotFixtureHome() {
 		homeContents[path] = contents
 	}
 	return filesFixture{
@@ -91,7 +126,7 @@ func passingFilesFixture(t *testing.T) filesFixture {
 			"lefthook.yml":           []byte("lefthook-core"),
 			".gitattributes":         []byte("gitattributes-core"),
 			".gitignore":             append(gitignoreRenderedFixture(t), []byte("\n/dist-custom/\n")...),
-			".github/dependabot.yml": []byte("dependabot-core"),
+			".github/dependabot.yml": dependabotRenderedFixture(t),
 			".github/CODEOWNERS":     []byte("# contract\n\n* @CyberT33N\n"),
 		},
 	}
@@ -108,7 +143,7 @@ func TestVerifyFilesHomeReadError(t *testing.T) {
 	fixture := passingFilesFixture(t)
 	fixture.homeErr = errors.New("boom")
 	findings := fixture.verifier().verifyFiles(fileTestBindings(t))
-	if len(findings) != len(fileTopics)+1 {
+	if len(findings) != len(fileTopics)+2 {
 		t.Fatalf("findings = %v", findings)
 	}
 }
@@ -197,6 +232,78 @@ func TestVerifyFilesGitignore(t *testing.T) {
 		if findings := fixture.verifier().verifyFiles(bindings); len(findings) != 0 {
 			t.Fatalf("findings = %v", findings)
 		}
+	})
+}
+
+// TestVerifyDependabot proves both forms of the adoption-union binding on the
+// verify side (the class law:
+// docs/conventions/canonical-file-family/binding-class-taxonomy.md): a managed
+// binding re-renders, matches the bound hash, and demands byte equality with
+// the tenant file; an unmanaged binding proves the physical absence of the
+// file and surfaces its reason in the drift finding.
+func TestVerifyDependabot(t *testing.T) {
+	t.Run("pass on the rendered governed file", func(t *testing.T) {
+		fixture := passingFilesFixture(t)
+		if findings := fixture.verifier().verifyDependabot(fileTestBindings(t)); len(findings) != 0 {
+			t.Fatalf("findings = %v", findings)
+		}
+	})
+
+	t.Run("render failure", func(t *testing.T) {
+		fixture := passingFilesFixture(t)
+		bindings := fileTestBindings(t)
+		bindings.Files.Dependabot.Fragments = []string{"core", "unknown/area"}
+		findings := fixture.verifier().verifyDependabot(bindings)
+		assertFindingContains(t, findings, "the bound fragments do not render")
+	})
+
+	t.Run("bound hash mismatch", func(t *testing.T) {
+		fixture := passingFilesFixture(t)
+		bindings := fileTestBindings(t)
+		bindings.Files.Dependabot.SHA256 = strings.Repeat("0", 64)
+		findings := fixture.verifier().verifyDependabot(bindings)
+		assertFindingContains(t, findings, "the rendered dependabot file hash")
+	})
+
+	t.Run("tenant byte drift", func(t *testing.T) {
+		fixture := passingFilesFixture(t)
+		fixture.tenantContents[".github/dependabot.yml"] = append(gitignoreRenderedFixture(t), []byte("# drift\n")...)
+		findings := fixture.verifier().verifyDependabot(fileTestBindings(t))
+		assertFindingContains(t, findings, "diverges from the rendered governed dependabot file")
+	})
+
+	t.Run("tenant read error", func(t *testing.T) {
+		fixture := passingFilesFixture(t)
+		delete(fixture.tenantContents, ".github/dependabot.yml")
+		findings := fixture.verifier().verifyDependabot(fileTestBindings(t))
+		assertFindingContains(t, findings, "no such tenant file")
+	})
+
+	t.Run("unmanaged binding passes on physical absence", func(t *testing.T) {
+		fixture := passingFilesFixture(t)
+		bindings := fileTestBindings(t)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		delete(fixture.tenantContents, ".github/dependabot.yml")
+		if findings := fixture.verifierWithAbsence().verifyDependabot(bindings); len(findings) != 0 {
+			t.Fatalf("findings = %v", findings)
+		}
+	})
+
+	t.Run("unmanaged binding fails on a present file", func(t *testing.T) {
+		fixture := passingFilesFixture(t)
+		bindings := fileTestBindings(t)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		findings := fixture.verifierWithAbsence().verifyDependabot(bindings)
+		assertFindingContains(t, findings, "declares the dependabot family unmanaged (no official ecosystem applies)")
+	})
+
+	t.Run("unmanaged binding propagates a read error", func(t *testing.T) {
+		fixture := passingFilesFixture(t)
+		fixture.tenantErr = errors.New("boom")
+		bindings := fileTestBindings(t)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		findings := fixture.verifierWithAbsence().verifyDependabot(bindings)
+		assertFindingContains(t, findings, "boom")
 	})
 }
 

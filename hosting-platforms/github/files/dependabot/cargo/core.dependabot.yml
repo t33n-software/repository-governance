@@ -1,0 +1,9 @@
+# cargo/core (layer 1): the Rust crate manifests at the repository root
+# (Cargo.toml with Cargo.lock).
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

@@ -1,0 +1,10 @@
+# bun/core (layer 1): the Bun package manifest at the repository root. It is
+# distinct from the npm area fragment: a tenant binds the value that matches the
+# lockfile tool it actually uses (bun.lock), never both for one manifest.
+updates:
+  - package-ecosystem: bun
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

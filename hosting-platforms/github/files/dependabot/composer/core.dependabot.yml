@@ -1,0 +1,9 @@
+# composer/core (layer 1): the PHP dependency manifests at the repository root
+# (composer.json with composer.lock).
+updates:
+  - package-ecosystem: composer
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

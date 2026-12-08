@@ -30,7 +30,7 @@ func validBindingsJSON() string {
     "lefthook": { "path": "lefthook.yml", "sha256": "` + strings.Repeat("a", 64) + `" },
     "gitattributes": { "path": ".gitattributes", "sha256": "` + strings.Repeat("b", 64) + `" },
     "gitignore": { "path": ".gitignore", "fragments": ["core", "go/core"], "sha256": "` + strings.Repeat("c", 64) + `" },
-    "dependabot": { "path": ".github/dependabot.yml", "sha256": "` + strings.Repeat("d", 64) + `" }
+    "dependabot": { "path": ".github/dependabot.yml", "fragments": ["core", "gomod/core"], "sha256": "` + strings.Repeat("d", 64) + `" }
   },
   "codeowners": { "path": ".github/CODEOWNERS", "defaultOwner": "@CyberT33N" },
   "quality": { "config": "git-governance.quality.json", "schemaVersion": 4 },
@@ -63,6 +63,12 @@ func TestDecodeBindingsAcceptsTheReferenceManifest(t *testing.T) {
 	}
 	if strings.Join(bindings.Files.Gitignore.Fragments, ",") != "core,go/core" {
 		t.Fatalf("Files.Gitignore = %+v", bindings.Files.Gitignore)
+	}
+	if !bindings.Files.Dependabot.Managed {
+		t.Fatalf("Files.Dependabot must decode as managed: %+v", bindings.Files.Dependabot)
+	}
+	if strings.Join(bindings.Files.Dependabot.Fragments, ",") != "core,gomod/core" {
+		t.Fatalf("Files.Dependabot = %+v", bindings.Files.Dependabot)
 	}
 	if bindings.Codeowners.DefaultOwner != "@CyberT33N" {
 		t.Fatalf("Codeowners = %+v", bindings.Codeowners)
@@ -307,6 +313,27 @@ func TestDecodeBindingsRejections(t *testing.T) {
 				return strings.Replace(doc, `"fragments": ["core", "go/core"]`, `"fragments": ["core", "../evil"]`, 1)
 			},
 			message: "files.gitignore.fragments must be a canonical fragment name",
+		},
+		{
+			name: "dependabot core not first",
+			mutate: func(doc string) string {
+				return strings.Replace(doc, `"fragments": ["core", "gomod/core"]`, `"fragments": ["gomod/core", "core"]`, 1)
+			},
+			message: "files.dependabot.fragments must begin with the core fragment",
+		},
+		{
+			name: "dependabot managed binding without fragments",
+			mutate: func(doc string) string {
+				return strings.Replace(doc, `"fragments": ["core", "gomod/core"], "sha256"`, `"sha256"`, 1)
+			},
+			message: "files.dependabot: a managed binding must carry at least the core fragment",
+		},
+		{
+			name: "dependabot managed binding with a reason",
+			mutate: func(doc string) string {
+				return strings.Replace(doc, `"fragments": ["core", "gomod/core"], "sha256"`, `"reason": "only justified when managed is false", "fragments": ["core", "gomod/core"], "sha256"`, 1)
+			},
+			message: "a managed binding must not carry a reason",
 		},
 		{
 			name: "duplicate gitignore fragment",

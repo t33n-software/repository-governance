@@ -1,0 +1,9 @@
+# deno/core (layer 1): the Deno dependency manifests at the repository root
+# (deno.json with deno.lock).
+updates:
+  - package-ecosystem: deno
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

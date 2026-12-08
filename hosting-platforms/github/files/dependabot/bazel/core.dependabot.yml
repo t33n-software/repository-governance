@@ -1,0 +1,9 @@
+# bazel/core (layer 1): the Bazel dependency manifests (MODULE.bazel,
+# WORKSPACE) at the repository root.
+updates:
+  - package-ecosystem: bazel
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

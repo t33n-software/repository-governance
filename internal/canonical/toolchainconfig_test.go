@@ -624,7 +624,7 @@ func TestDecodeBindingsToolchainSection(t *testing.T) {
 			`"home":{"repository":"t33n-software/repository-governance","sha":"` + testHomeSHA + `"},` +
 			`"class":{"qualityGates":"full","codeScanning":true,"licenseHub":false},` +
 			`"callers":[{"file":".github/workflows/ci.yml","master":"hosting-platforms/github/workflows/callers/go/ci.yml","sha256":"` + strings.Repeat("a", 64) + `"}],` +
-			`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","sha256":"` + strings.Repeat("e", 64) + `"}},` +
+			`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","fragments":["core","gomod/core"],"sha256":"` + strings.Repeat("e", 64) + `"}},` +
 			`"codeowners":{"path":".github/CODEOWNERS","defaultOwner":"@CyberT33N"},` +
 			`"quality":{"config":"git-governance.quality.json","schemaVersion":4},` +
 			`"tools":{"module":"tools/go.mod","catalogVersion":1},` +
@@ -648,7 +648,7 @@ func TestDecodeBindingsToolchainSection(t *testing.T) {
 			`"home":{"repository":"t33n-software/repository-governance","sha":"` + testHomeSHA + `"},` +
 			`"class":{"qualityGates":"full","codeScanning":true,"licenseHub":false},` +
 			`"callers":[{"file":".github/workflows/ci.yml","master":"hosting-platforms/github/workflows/callers/go/ci.yml","sha256":"` + strings.Repeat("a", 64) + `"}],` +
-			`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","sha256":"` + strings.Repeat("e", 64) + `"}},` +
+			`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","fragments":["core","gomod/core"],"sha256":"` + strings.Repeat("e", 64) + `"}},` +
 			`"codeowners":{"path":".github/CODEOWNERS","defaultOwner":"@CyberT33N"},` +
 			`"quality":{"config":"git-governance.quality.json","schemaVersion":4},` +
 			`"tools":{"module":"tools/go.mod","catalogVersion":1}}`
@@ -698,7 +698,7 @@ func TestDecodeBindingsToolchainSection(t *testing.T) {
 				`"home":{"repository":"t33n-software/repository-governance","sha":"` + testHomeSHA + `"},` +
 				`"class":{"qualityGates":"full","codeScanning":true,"licenseHub":false},` +
 				`"callers":[{"file":".github/workflows/ci.yml","master":"hosting-platforms/github/workflows/callers/go/ci.yml","sha256":"` + strings.Repeat("a", 64) + `"}],` +
-				`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","sha256":"` + strings.Repeat("e", 64) + `"}},` +
+				`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","fragments":["core","gomod/core"],"sha256":"` + strings.Repeat("e", 64) + `"}},` +
 				`"codeowners":{"path":".github/CODEOWNERS","defaultOwner":"@CyberT33N"},` +
 				`"quality":{"config":"git-governance.quality.json","schemaVersion":4},` +
 				`"tools":{"module":"tools/go.mod","catalogVersion":1},` +

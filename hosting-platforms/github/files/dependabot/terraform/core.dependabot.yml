@@ -1,0 +1,10 @@
+# terraform/core (layer 1): the registry modules and providers of the Terraform
+# configuration files below the repository root. Distinct from opentofu/core:
+# the two IaC ecosystems are separate official values.
+updates:
+  - package-ecosystem: terraform
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

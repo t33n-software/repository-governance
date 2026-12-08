@@ -1,0 +1,9 @@
+# pip/core (layer 1): the Python requirement manifests at the repository root.
+# The official pip ecosystem value also carries the pipenv and poetry manifests.
+updates:
+  - package-ecosystem: pip
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

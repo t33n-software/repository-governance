@@ -10,11 +10,17 @@ carries.
 The binding manifest is the **one** trust boundary between the fleet and a
 tenant. Its form is language-agnostic; its values are language-conditional.
 The manifest already carries Go-coupled bindings — the `go.mod` toolchain
-directive proof, the `tools/go.mod` tooling-module pin, the Go dependabot
-master, and the `go/core` gitignore fragment. A Node/TypeScript tenant binds
-its surfaces through the same form with its own values. A per-language
+directive proof, the `tools/go.mod` tooling-module pin, the gomod dependabot
+fragment areas, and the `go/core` gitignore fragment. A Node/TypeScript tenant
+binds its surfaces through the same form with its own values. A per-language
 manifest fork is forbidden: it would split one trust boundary into two
 documents and duplicate the schema, decoder, and conformance machinery.
+
+Every `files` topic binds through exactly one of the three binding classes —
+byte-identity, mandated-fragment, adoption-union — whose field vocabulary
+(`managed`, `reason`), absence proof, and future-topic rule is the class law
+in `docs/conventions/canonical-file-family/binding-class-taxonomy.md`; a topic
+never invents its own binding shape beside that taxonomy.
 
 The optional `toolchain` section is the language-territory binding surface:
 its territory pin names the language territory explicitly, and it is present

@@ -1,0 +1,9 @@
+# gomod/core (layer 1): the Go module manifest at the repository root, present
+# in every Go tenant.
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

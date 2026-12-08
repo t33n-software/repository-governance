@@ -1,0 +1,11 @@
+# uv/core (layer 1): the Python dependency manifests managed with the uv
+# lockfile (uv.lock with pyproject.toml) at the repository root. Distinct from
+# pip/core: uv is its own official ecosystem value, so a tenant binds the value
+# that matches the lockfile tool it actually uses.
+updates:
+  - package-ecosystem: uv
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

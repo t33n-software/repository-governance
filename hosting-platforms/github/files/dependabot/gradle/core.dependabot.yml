@@ -1,0 +1,9 @@
+# gradle/core (layer 1): the Gradle dependency manifests below the repository
+# root (build.gradle, settings.gradle, and the version catalog).
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

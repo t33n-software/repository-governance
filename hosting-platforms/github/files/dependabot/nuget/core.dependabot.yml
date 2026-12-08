@@ -1,0 +1,9 @@
+# nuget/core (layer 1): the NuGet package references of the .NET project and
+# packages manifests below the repository root.
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10
