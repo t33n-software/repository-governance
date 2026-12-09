@@ -119,37 +119,40 @@ func (v Verifier) verifyToolchainConfig(bindings Bindings, seam qualityConfigDoc
 			fmt.Sprintf("the pinned registry carries no entry for the declared category %q", toolchain.Category))}
 	}
 
+	identity, workspacePath, identityFindings := v.derivePackageIdentity(check, instance.Derivation)
 	findings := make([]Finding, 0)
-	findings = append(findings, v.verifyConfigArtifacts(check, *entry, toolchain.Category, toolchain.Artifacts)...)
+	findings = append(findings, v.verifyConfigArtifacts(check, *entry, toolchain.Category, toolchain.Artifacts, identity)...)
 	findings = append(findings, v.verifyConfigDeliveryLane(check, toolchain)...)
-	workspacePath, identityFindings := v.deriveWorkspaceDocumentPath(check, instance.Derivation)
+	findings = append(findings, identityFindings...)
 	if len(identityFindings) > 0 {
-		return append(findings, identityFindings...)
+		return findings
 	}
 	if workspacePath != "" {
-		findings = append(findings, v.verifyConfigPnpmWorkspace(check, workspacePath, instance.Derivation)...)
+		findings = append(findings, v.verifyWorkspacePolicy(check, workspacePath, instance.Derivation)...)
 	}
 	return findings
 }
 
-// deriveWorkspaceDocumentPath reads the ecosystem package contract declared
-// by the territory's derivation block and derives the package-manager
-// identity from it. The derivation is fail-closed: a missing contract
-// document, a missing identity declaration, or a malformed declaration is a
-// finding, never a silent state. The binding manifest carries no
-// package-manager field to fall back on, so the ecosystem contract is the
-// only truth source by construction. An empty path declares that the derived
-// tool carries no workspace document and the policy proof is skipped.
-func (v Verifier) deriveWorkspaceDocumentPath(check string, derivation *DerivationContract) (string, []Finding) {
+// derivePackageIdentity reads the ecosystem package contract declared by the
+// territory's derivation block and derives the package-manager identity the
+// composition proofs couple against; the conditional workspace document path
+// follows from the same derivation. The derivation is fail-closed: a missing
+// contract document, a missing identity declaration, or a malformed
+// declaration is a finding, never a silent state. The binding manifest
+// carries no package-manager field to fall back on, so the ecosystem
+// contract is the only truth source by construction. An empty path declares
+// that the derived tool carries no workspace document and the policy proof
+// is skipped.
+func (v Verifier) derivePackageIdentity(check string, derivation *DerivationContract) (PackageIdentity, string, []Finding) {
 	contents, err := v.ReadTenant(derivation.ContractFile)
 	if err != nil {
-		return "", []Finding{readErrorFinding(check, derivation.ContractFile, err)}
+		return PackageIdentity{}, "", []Finding{readErrorFinding(check, derivation.ContractFile, err)}
 	}
 	identity, err := derivePackageManager(contents, *derivation)
 	if err != nil {
-		return "", []Finding{mismatchFinding(check, err.Error())}
+		return PackageIdentity{}, "", []Finding{mismatchFinding(check, err.Error())}
 	}
-	return workspaceDocumentPath(identity, derivation.WorkspaceFiles), nil
+	return identity, workspaceDocumentPath(identity, derivation.WorkspaceFiles), nil
 }
 
 // pinnedCategoryRegistry reads and proves the pinned registry instance
@@ -183,17 +186,18 @@ func pinnedCategoryRegistry(read func(path string) ([]byte, error), pin Registry
 	return instance, nil
 }
 
-// verifyConfigArtifacts proves the byte-identity artifacts (level two):
-// every bound artifact's territory form and tenant form must carry the
+// verifyConfigArtifacts proves the bound artifacts: a byte-identity binding
+// (level two) compares the territory form and the tenant form against the
 // declared hash, and the registry's artifact mapping must equal the derived
 // category folder — the declaration, the folder, and the artifacts are one
-// path.
-func (v Verifier) verifyConfigArtifacts(check string, entry categoryRegistryEntry, category string, artifacts []ArtifactBinding) []Finding {
+// path. A binding with a fragment list is a composition: it renders through
+// the shared proof motor against the provenance home's pinned contract
+// registry and proves the tenant file byte-exact.
+func (v Verifier) verifyConfigArtifacts(check string, entry categoryRegistryEntry, category string, artifacts []ArtifactBinding, identity PackageIdentity) []Finding {
 	findings := make([]Finding, 0)
 	for _, artifact := range artifacts {
-		if _, composition := compositionArtifactFamilies[artifact.Family]; composition {
-			findings = append(findings, mismatchFinding(check,
-				fmt.Sprintf("the verifier carries no implemented composition proof for the family %q yet", artifact.Family)))
+		if len(artifact.Fragments) > 0 {
+			findings = append(findings, v.verifyCompositionArtifact(check, artifact, identity)...)
 			continue
 		}
 		dir, mapped := entry.Artifacts[artifact.Family]
@@ -229,6 +233,33 @@ func (v Verifier) verifyConfigArtifacts(check string, entry categoryRegistryEntr
 		}
 	}
 	return findings
+}
+
+// verifyCompositionArtifact runs the composition proofs of one binding: the
+// pinned contract registry of the provenance home, the membership and
+// exclusive-area proofs, the rendered governed file, and the byte identity
+// of tenant and render against the bound hash. A missing provenance seam is
+// a fail-closed finding, never a skipped proof.
+func (v Verifier) verifyCompositionArtifact(check string, artifact ArtifactBinding, identity PackageIdentity) []Finding {
+	if v.ReadProvenance == nil {
+		return []Finding{mismatchFinding(check, "the verifier carries no provenance-home read seam for the composition binding")}
+	}
+	read := func(path string) ([]byte, error) { return v.ReadProvenance(artifact.Home, path) }
+	rendered, err := compositionRender(read, artifact, identity)
+	if err != nil {
+		return []Finding{mismatchFinding(check, err.Error())}
+	}
+	if hash := Sum256Hex(rendered); hash != artifact.SHA256 {
+		return []Finding{mismatchFinding(check, fmt.Sprintf("the rendered composition %s hashes %s, not the bound %s", artifact.Path, hash, artifact.SHA256))}
+	}
+	tenantContents, err := v.ReadTenant(artifact.Path)
+	if err != nil {
+		return []Finding{readErrorFinding(check, artifact.Path, err)}
+	}
+	if !bytes.Equal(tenantContents, rendered) {
+		return []Finding{mismatchFinding(check, fmt.Sprintf("the tenant %s is not the byte-exact composition of the bound fragments", artifact.Path))}
+	}
+	return nil
 }
 
 // verifyConfigDeliveryLane proves the delivery-lane leaf's lane invariants
@@ -312,7 +343,7 @@ func includeCoversRoot(entry, root string) bool {
 	return strings.HasPrefix(normalized, root+"/")
 }
 
-// verifyConfigPnpmWorkspace proves the workspace document's policy invariants
+// verifyWorkspacePolicy proves the workspace document's policy invariants
 // (class four with class-three elements): every governed key of the
 // territory's fortress baseline must carry the exact baseline value in the
 // tenant document, while the territory-declared tenant-owned keys must exist
@@ -320,7 +351,7 @@ func includeCoversRoot(entry, root string) bool {
 // the baseline path, and the tenant-owned key list all come from the pinned
 // registry's derivation block — never from the binding manifest and never
 // from a fleet-side constant.
-func (v Verifier) verifyConfigPnpmWorkspace(check string, workspacePath string, derivation *DerivationContract) []Finding {
+func (v Verifier) verifyWorkspacePolicy(check string, workspacePath string, derivation *DerivationContract) []Finding {
 	tenantContents, err := v.ReadTenant(workspacePath)
 	if err != nil {
 		return []Finding{readErrorFinding(check, workspacePath, err)}

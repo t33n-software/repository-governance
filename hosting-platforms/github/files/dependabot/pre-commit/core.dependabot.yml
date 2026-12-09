@@ -1,0 +1,9 @@
+# pre-commit/core (layer 1): the hook repository revisions pinned in the
+# .pre-commit-config.yaml manifest at the repository root.
+updates:
+  - package-ecosystem: pre-commit
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

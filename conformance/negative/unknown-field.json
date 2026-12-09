@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "bogus": true,
   "home": {
     "repository": "t33n-software/repository-governance",
@@ -21,7 +21,7 @@
     "lefthook": { "path": "lefthook.yml", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
     "gitattributes": { "path": ".gitattributes", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
     "gitignore": { "path": ".gitignore", "fragments": ["core"], "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" },
-    "dependabot": { "path": ".github/dependabot.yml", "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd" }
+    "dependabot": { "path": ".github/dependabot.yml", "fragments": ["core", "gomod/core"], "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd" }
   },
   "codeowners": { "path": ".github/CODEOWNERS", "defaultOwner": "@CyberT33N" },
   "quality": { "config": "git-governance.quality.json", "schemaVersion": 4 },

@@ -16,12 +16,22 @@ const gitignoreTreeRoot = "hosting-platforms/github/files/gitignore"
 // gitignore file; the tenant's free project block lives below it.
 const projectBlockMark = "# -- project additions below this line --"
 
-// canonicalFragmentNamePattern binds the fragment naming grammar shared by
+// canonicalFragmentPatternSource binds the fragment naming grammar shared by
 // every governed fragment library (the version-control ignore tree and the
 // composition artifact families): kebab-case segments with at most one slash —
 // the core fragment ("core"), an ecosystem area ("<area>/core"), or a concern
 // fragment ("<area>/<concern>").
-var canonicalFragmentNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?$`)
+const canonicalFragmentPatternSource = `^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?$`
+
+// areaQualifiedFragmentPatternSource binds every non-core fragment name:
+// exactly one slash separating two kebab segments (<area>/core or
+// <area>/<concern>). The schema lockstep proves the binding schemas'
+// fragments item pattern equals this source.
+const areaQualifiedFragmentPatternSource = `^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*$`
+
+var canonicalFragmentNamePattern = regexp.MustCompile(canonicalFragmentPatternSource)
+
+var areaQualifiedFragmentPattern = regexp.MustCompile(areaQualifiedFragmentPatternSource)
 
 // canonicalSecretFamilies is the home's projection of the universal
 // secret-artifact guard families owned by the push-protection governance; the
@@ -62,7 +72,7 @@ func ValidateCanonicalFragments(fragments []string) error {
 		if !canonicalFragmentNamePattern.MatchString(fragment) {
 			return fmt.Errorf("must be a canonical fragment name, got %q", fragment)
 		}
-		if !strings.Contains(fragment, "/") && fragment != "core" {
+		if fragment != "core" && !areaQualifiedFragmentPattern.MatchString(fragment) {
 			return fmt.Errorf("must name an area or concern below the core fragment, got %q", fragment)
 		}
 		if _, found := seen[fragment]; found {
@@ -72,6 +82,12 @@ func ValidateCanonicalFragments(fragments []string) error {
 	}
 	return nil
 }
+
+// CompositionFragmentGrammar reports the area-qualified fragment grammar the
+// canonical validator enforces below the core fragment. The home's contract
+// test proves the binding schemas' fragments item pattern equals this
+// source, so schema and validator can never drift apart.
+func CompositionFragmentGrammar() string { return areaQualifiedFragmentPatternSource }
 
 // RenderGitignoreGovernedRegion composes the governed region of a tenant
 // gitignore file from the bound fragment list read from the home tree: the

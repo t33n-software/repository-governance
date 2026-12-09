@@ -1,0 +1,9 @@
+# swift/core (layer 1): the Swift package dependencies of the Package.swift
+# manifest at the repository root.
+updates:
+  - package-ecosystem: swift
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

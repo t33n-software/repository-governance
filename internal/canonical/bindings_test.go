@@ -8,7 +8,7 @@ import (
 // validBindingsJSON is the reference manifest every mutation starts from.
 func validBindingsJSON() string {
 	return `{
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "home": {
     "repository": "t33n-software/repository-governance",
     "version": "v1.0.0",
@@ -30,7 +30,7 @@ func validBindingsJSON() string {
     "lefthook": { "path": "lefthook.yml", "sha256": "` + strings.Repeat("a", 64) + `" },
     "gitattributes": { "path": ".gitattributes", "sha256": "` + strings.Repeat("b", 64) + `" },
     "gitignore": { "path": ".gitignore", "fragments": ["core", "go/core"], "sha256": "` + strings.Repeat("c", 64) + `" },
-    "dependabot": { "path": ".github/dependabot.yml", "sha256": "` + strings.Repeat("d", 64) + `" }
+    "dependabot": { "path": ".github/dependabot.yml", "fragments": ["core", "gomod/core"], "sha256": "` + strings.Repeat("d", 64) + `" }
   },
   "codeowners": { "path": ".github/CODEOWNERS", "defaultOwner": "@CyberT33N" },
   "quality": { "config": "git-governance.quality.json", "schemaVersion": 4 },
@@ -43,7 +43,7 @@ func TestDecodeBindingsAcceptsTheReferenceManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeBindings: %v", err)
 	}
-	if bindings.SchemaVersion != 3 {
+	if bindings.SchemaVersion != 4 {
 		t.Fatalf("SchemaVersion = %d", bindings.SchemaVersion)
 	}
 	if bindings.Home.Repository != "t33n-software/repository-governance" {
@@ -63,6 +63,12 @@ func TestDecodeBindingsAcceptsTheReferenceManifest(t *testing.T) {
 	}
 	if strings.Join(bindings.Files.Gitignore.Fragments, ",") != "core,go/core" {
 		t.Fatalf("Files.Gitignore = %+v", bindings.Files.Gitignore)
+	}
+	if !bindings.Files.Dependabot.Managed {
+		t.Fatalf("Files.Dependabot must decode as managed: %+v", bindings.Files.Dependabot)
+	}
+	if strings.Join(bindings.Files.Dependabot.Fragments, ",") != "core,gomod/core" {
+		t.Fatalf("Files.Dependabot = %+v", bindings.Files.Dependabot)
 	}
 	if bindings.Codeowners.DefaultOwner != "@CyberT33N" {
 		t.Fatalf("Codeowners = %+v", bindings.Codeowners)
@@ -169,27 +175,27 @@ func TestDecodeBindingsRejections(t *testing.T) {
 	}{
 		{
 			name:    "wrong schema version",
-			mutate:  func(doc string) string { return strings.Replace(doc, `"schemaVersion": 3`, `"schemaVersion": 2`, 1) },
-			message: "schemaVersion must equal 3",
+			mutate:  func(doc string) string { return strings.Replace(doc, `"schemaVersion": 4`, `"schemaVersion": 3`, 1) },
+			message: "schemaVersion must equal 4",
 		},
 		{
 			name: "unknown distribution",
 			mutate: func(doc string) string {
-				return strings.Replace(doc, `"schemaVersion": 3,`, `"schemaVersion": 3, "distribution": "desktop-app",`, 1)
+				return strings.Replace(doc, `"schemaVersion": 4,`, `"schemaVersion": 4, "distribution": "desktop-app",`, 1)
 			},
 			message: "distribution must be library, cli, vscode-extension, container-image, or reference-hub",
 		},
 		{
 			name: "valid distribution decodes",
 			mutate: func(doc string) string {
-				return strings.Replace(doc, `"schemaVersion": 3,`, `"schemaVersion": 3, "distribution": "cli",`, 1)
+				return strings.Replace(doc, `"schemaVersion": 4,`, `"schemaVersion": 4, "distribution": "cli",`, 1)
 			},
 			message: "",
 		},
 		{
 			name: "unknown field",
 			mutate: func(doc string) string {
-				return strings.Replace(doc, `"schemaVersion": 3,`, `"schemaVersion": 3, "bogus": true,`, 1)
+				return strings.Replace(doc, `"schemaVersion": 4,`, `"schemaVersion": 4, "bogus": true,`, 1)
 			},
 			message: "known fields",
 		},
@@ -307,6 +313,27 @@ func TestDecodeBindingsRejections(t *testing.T) {
 				return strings.Replace(doc, `"fragments": ["core", "go/core"]`, `"fragments": ["core", "../evil"]`, 1)
 			},
 			message: "files.gitignore.fragments must be a canonical fragment name",
+		},
+		{
+			name: "dependabot core not first",
+			mutate: func(doc string) string {
+				return strings.Replace(doc, `"fragments": ["core", "gomod/core"]`, `"fragments": ["gomod/core", "core"]`, 1)
+			},
+			message: "files.dependabot.fragments must begin with the core fragment",
+		},
+		{
+			name: "dependabot managed binding without fragments",
+			mutate: func(doc string) string {
+				return strings.Replace(doc, `"fragments": ["core", "gomod/core"], "sha256"`, `"sha256"`, 1)
+			},
+			message: "files.dependabot: a managed binding must carry at least the core fragment",
+		},
+		{
+			name: "dependabot managed binding with a reason",
+			mutate: func(doc string) string {
+				return strings.Replace(doc, `"fragments": ["core", "gomod/core"], "sha256"`, `"reason": "only justified when managed is false", "fragments": ["core", "gomod/core"], "sha256"`, 1)
+			},
+			message: "a managed binding must not carry a reason",
 		},
 		{
 			name: "duplicate gitignore fragment",

@@ -1,0 +1,9 @@
+# maven/core (layer 1): the Maven dependency coordinates of the pom.xml
+# manifests below the repository root.
+updates:
+  - package-ecosystem: maven
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

@@ -1,0 +1,7 @@
+# Dependabot core (layer 0): the document skeleton every governed dependabot
+# file carries. Ecosystem entries live in area and concern fragments; the fleet
+# policy values (target-branch develop, daily schedule, pull-request limit 10)
+# are enforced by the renderer on every entry, so one policy reads identically
+# across the fleet and no tenant can drift it.
+version: 2
+updates: []

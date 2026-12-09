@@ -53,12 +53,17 @@ On a tenant pull request it proves, fail-closed:
    setup action resolve fail-closed and install exactly through
    `go-version` (never the `go` directive, never the latest patch);
 4. the canonical file family matches the bound hashes — byte-identical for
-   `lefthook.yml`, `.gitattributes`, and `dependabot.yml`; the `.gitignore`
-   topic re-renders the bound fragment list from the pinned home tree and
-   proves the rendered governed region byte-exact against the bound hash and
-   as a verbatim prefix of the tenant file — and, where the license-hub class
-   is bound, the composed tenant file is proven to never ignore the protected
-   license family;
+   `lefthook.yml` and `.gitattributes`; the `.gitignore` topic re-renders the
+   bound fragment list from the pinned home tree and proves the rendered
+   governed region byte-exact against the bound hash and as a verbatim prefix
+   of the tenant file; the `.github/dependabot.yml` topic re-renders its bound
+   fragment list and proves the complete governed file byte-equal against the
+   bound hash (the governed file carries no free block), while an unmanaged
+   binding of the adoption-union class is proven by the physical absence of
+   the file at the bound path (the class law:
+   `docs/conventions/canonical-file-family/binding-class-taxonomy.md`) —
+   and, where the license-hub class is bound, the composed tenant file is
+   proven to never ignore the protected license family;
 5. `.github/CODEOWNERS` is the exact materialization of the canonical template
    with the manifest's values;
 6. the canonical tool catalog carries its bound `$schema` identity — asserted
@@ -85,12 +90,15 @@ On a tenant pull request it proves, fail-closed:
    against both the tenant file and the pinned territory artifact with the
    registry mapping equal to the derived category folder, the delivery-lane
    leaf carries the category's lane invariants and covers every declared
-   source root, and the pnpm workspace document carries every governed key
-   of the territory's fortress baseline with an existing catalog key (the
-   binding form: `docs/conventions/verification/repo-bindings-manifest-form.md`).
+   source root, the workspace document of the derived tool carries every
+   governed key of the territory's fortress baseline with an existing catalog
+   key, and a composition binding renders through the provenance home's
+   digest-pinned contract registry read from the `--provenance-home` checkout
+   and proves the tenant file byte-exact against the bound hash (the binding
+   form: `docs/conventions/verification/repo-bindings-manifest-form.md`).
 
 The tenant's binding manifest (`repo-bindings.json`) is strictly decoded
-against `schemas/repo-bindings/v3/repo-bindings.schema.json`; the home's
+against `schemas/repo-bindings/v4/repo-bindings.schema.json`; the home's
 published caller hashes follow
 `schemas/caller-hashes/v1/caller-hashes.schema.json`; the
 `conformance/{positive,negative}/` vectors prove every acceptance and every
@@ -109,13 +117,19 @@ every bound surface — the byte-identical callers and canonical files, the
 composed gitignore governed region with the preserved project block, the
 materialized CODEOWNERS, the conventions README where the manifest binds the
 family, and, where the manifest binds the toolchain section, the
-byte-identity territory config artifacts and the composed pnpm workspace
+byte-identity territory config artifacts, the rendered compositions of bound
+provenance-home fragment libraries, and the composed workspace document
+of the derived tool
 document — proves every copied master, territory artifact, and rendered
 region against the manifest's recorded hashes fail-closed before any write,
-and writes the proven materializations. The territory config artifacts are
+and writes the proven materializations. The composition renders read their
+fragment bytes from the operator-bound provenance-home checkouts
+(`--provenance-home <name>=<path>`, repeatable; a bound composition home
+without the checkout fails closed — the semantics mirror the verifier's).
+The territory config artifacts are
 copied from the pinned territory tree: the shared pinned-registry proof
 resolves the category's artifact mapping, and the territory artifact's hash
-must equal the bound hash before the write. The composed pnpm workspace
+must equal the bound hash before the write. The composed workspace
 document carries every governed key of the territory's fortress baseline
 with the exact baseline value and preserves the tenant's own mapping keys —
 the catalog above all; a fresh tenant receives the baseline with an empty
@@ -150,7 +164,11 @@ master's absence, the mark freedom, and the org core's secret-artifact
 coverage), the golden renders of every registered fragment set, the
 composition invariants (the overlap guard and the pattern-free committed
 lockfile policy fragment), the home's own `.gitignore` as the rendered
-composition of its bound fragments at its bound pin, the
+composition of its bound fragments at its bound pin, the dependabot fragment
+tree (the superseded monolith masters' absence and every area fragment's
+composition with the core through the renderer's fail-closed policy proofs),
+the home's own `.github/dependabot.yml` as the rendered composition of its
+bound fragments at its bound pin, the
 CODEOWNERS template and its materialization, the conventions README template
 (token surface, value freedom, canonical section structure), the schema
 conformance, the

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 4,
+  "home": {
+    "repository": "t33n-software/repository-governance",
+    "version": "v1.0.0",
+    "sha": "89be739ee8a1d1ed6ebbe97dd1556a253477d242"
+  },
+  "class": {
+    "qualityGates": "full",
+    "codeScanning": true,
+    "licenseHub": true
+  },
+  "distribution": "vscode-extension",
+  "callers": [
+    {
+      "file": ".github/workflows/ci.yml",
+      "master": "hosting-platforms/github/workflows/callers/go/ci-full.yml",
+      "sha256": "a85b8dd053153722795f614cee4c8e05045f10136eb9461a8fb9604bb6c668c4"
+    }
+  ],
+  "files": {
+    "lefthook": { "path": "lefthook.yml", "sha256": "86562f27a6a34b252028b74fb39ba0373636bf539e6c4d2d5b820a362971520a" },
+    "gitattributes": { "path": ".gitattributes", "sha256": "9b7d6d0a795e9231cc202592520f3e4692f83ca13a5a9e8e3086ef7bc39b5cfa" },
+    "gitignore": { "path": ".gitignore", "fragments": ["core", "node/core"], "sha256": "caa677a0ed9f8991efd0413847b969927f1ed34b56887a7f77e86a0acb1436d7" },
+    "dependabot": { "path": ".github/dependabot.yml", "fragments": ["core", "gomod/core", "gomod/tools", "github-actions/core"], "sha256": "7434c6b1d6d8a267d0d38517764551fd0f11968b3d26cd75933e735a2139b13e" }
+  },
+  "codeowners": { "path": ".github/CODEOWNERS", "defaultOwner": "@CyberT33N" },
+  "quality": { "config": "git-governance.quality.json", "schemaVersion": 4 },
+  "tools": { "module": "tools/go.mod", "catalogVersion": 1 },
+  "toolchain": {
+    "territory": { "repository": "t33n-software/node-quality-authority", "sha": "89be739ee8a1d1ed6ebbe97dd1556a253477d242" },
+    "registry": { "path": "configs/registry.json", "sha256": "58e8354e724039316adb5e1eac4e523037d36c5e68096e9f91bdffcbfb1def06" },
+    "category": "single-project/bundler-owned",
+    "artifacts": [
+      { "family": "vscodeignore", "path": ".vscodeignore", "sha256": "87177ae8ee8aaf7af9b95351bc00147c3a3092af864150efb4c88feb2161bec3", "home": "vscode-extension-governance", "homeRegistry": { "path": "configs/vscodeignore/registry.json", "sha256": "f29a65bd73fe575b159123a9d4bebed86ab4eebe3c5dc5dac31c96e7fb7c4c4a" }, "fragments": ["core", "node/core", "package-manager/pnpm", "bundler/rolldown", "testing/vitest", "linting/eslint"] }
+    ],
+    "sourceRoots": ["src"]
+  }
+}

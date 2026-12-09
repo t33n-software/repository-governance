@@ -150,16 +150,15 @@ func TestDerivePackageManager(t *testing.T) {
 	})
 }
 
-func TestArtifactFamiliesAndDistributionClasses(t *testing.T) {
-	byteIdentity, composition := ArtifactFamilies()
-	if strings.Join(byteIdentity, ",") != "eslint,tsconfig,tsdown,vitest" {
-		t.Fatalf("byte identity families = %v", byteIdentity)
-	}
-	if strings.Join(composition, ",") != "vscodeignore" {
-		t.Fatalf("composition families = %v", composition)
-	}
+func TestDistributionClasses(t *testing.T) {
 	if got := strings.Join(DistributionClasses(), ","); got != "cli,container-image,library,reference-hub,vscode-extension" {
 		t.Fatalf("distribution classes = %q", got)
+	}
+	if source := ArtifactFamilyGrammar(); source != "^[a-z0-9]+(?:-[a-z0-9]+)*$" {
+		t.Fatalf("family grammar = %q", source)
+	}
+	if source := CompositionFragmentGrammar(); source != "^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*$" {
+		t.Fatalf("fragment grammar = %q", source)
 	}
 }
 

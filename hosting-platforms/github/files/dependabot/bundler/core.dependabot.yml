@@ -1,0 +1,9 @@
+# bundler/core (layer 1): the RubyGems dependency manifests at the repository
+# root (Gemfile with Gemfile.lock).
+updates:
+  - package-ecosystem: bundler
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

@@ -1,0 +1,14 @@
+# devcontainers/core (layer 1): the dev container feature and image references
+# of the devcontainer.json manifests. Unlike every other area fragment this one
+# does not scan the repository root: the official contract requires the
+# directory that physically carries the devcontainer.json files, which by
+# convention is /.devcontainer. A tenant whose dev container manifests live
+# elsewhere must not bind this fragment; it binds nothing for that surface
+# until a concern fragment names the real directory.
+updates:
+  - package-ecosystem: devcontainers
+    directory: /.devcontainer
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

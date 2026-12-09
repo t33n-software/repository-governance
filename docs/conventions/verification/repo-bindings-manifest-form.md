@@ -10,11 +10,17 @@ carries.
 The binding manifest is the **one** trust boundary between the fleet and a
 tenant. Its form is language-agnostic; its values are language-conditional.
 The manifest already carries Go-coupled bindings — the `go.mod` toolchain
-directive proof, the `tools/go.mod` tooling-module pin, the Go dependabot
-master, and the `go/core` gitignore fragment. A Node/TypeScript tenant binds
-its surfaces through the same form with its own values. A per-language
+directive proof, the `tools/go.mod` tooling-module pin, the gomod dependabot
+fragment areas, and the `go/core` gitignore fragment. A Node/TypeScript tenant
+binds its surfaces through the same form with its own values. A per-language
 manifest fork is forbidden: it would split one trust boundary into two
 documents and duplicate the schema, decoder, and conformance machinery.
+
+Every `files` topic binds through exactly one of the three binding classes —
+byte-identity, mandated-fragment, adoption-union — whose field vocabulary
+(`managed`, `reason`), absence proof, and future-topic rule is the class law
+in `docs/conventions/canonical-file-family/binding-class-taxonomy.md`; a topic
+never invents its own binding shape beside that taxonomy.
 
 The optional `toolchain` section is the language-territory binding surface:
 its territory pin names the language territory explicitly, and it is present
@@ -66,7 +72,7 @@ seam (`toolchain.category`) and the binding manifest's `toolchain` section.
 | Family | Proof form |
 |---|---|
 | `tsconfig`, `vitest`, `tsdown`, `eslint` | byte identity against the pinned artifact of the provenance home and the bound hash |
-| `vscodeignore` | the composition family: the governed region renders from the declared fragment list of its provenance home and proves byte-exact — the proof implementation lands with the fragment home (VEXG) and the multi-home read seam |
+| a binding carrying `fragments` | the composition proof: the pinned contract registry of the declared provenance home carries the `composition` block (format, fragment root, fragment suffix) and the `areas` membership; the render is a deterministic function of the declared fragment list at the registry pin, carries the canonical header and the per-fragment seam, refuses any negation and any restated pattern, proves the exclusively bound area against the derived package-manager identity, and the tenant file is proven byte-identical to the render — the family token itself is never fleet vocabulary |
 | The workspace document of the derived tool | the policy invariants proven key-by-key against the territory's fortress baseline; the tenant-owned keys keep their content; the path comes from the derivation block, never from the manifest |
 | The delivery lane (`tsconfig.node.json`) | the lane's invariant guards plus the declared source-root coverage |
 
@@ -74,7 +80,7 @@ The category ID is the hierarchical kebab path whose shape equals the
 territory folder path (`configs/<family>/<category-id>/`); the registry's
 artifact mapping must equal the derived folder — declaration, folder, and
 artifacts are one path without a mapping table. A lane without an implemented
-guard set (the monorepo lane, the composition family today) fails closed with a
+guard set (the monorepo lane) fails closed with a
 precise finding, never a skipped proof.
 
 ## Verification authority
@@ -83,9 +89,10 @@ precise finding, never a skipped proof.
   (`internal/canonical/toolchainconfig_test.go`,
   `internal/canonical/packagemanager_test.go`, and the bindings decode
   tests).
-- The schema-decoder lockstep test proves the v3 family enum equals the
-  decoder's closed family sets and the distribution enum equals the decoder's
-  closed class set, in both directions.
+- The schema-decoder lockstep test proves the v4 schema's family pattern
+  equals the decoder's free-token grammar, both fragments item patterns equal
+  the canonical area-qualified fragment grammar the shared validator enforces,
+  and the distribution enum equals the decoder's closed class set.
 - The conformance vectors (`conformance/negative/invalid-*.json` and
   `conformance/negative/toolchain-*.json`) prove that the decoder rejects
   every invalid section form fail-closed.

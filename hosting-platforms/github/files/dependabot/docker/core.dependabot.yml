@@ -1,0 +1,9 @@
+# docker/core (layer 1): the base image references of the Dockerfiles below the
+# repository root. It updates FROM image tags and digests, not build tooling.
+updates:
+  - package-ecosystem: docker
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

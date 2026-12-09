@@ -1,5 +1,5 @@
 // Package canonical implements the conformance verifier domain of the
-// repository-governance home: the tenant binding manifest (repo-bindings/v1),
+// repository-governance home: the tenant binding manifest (repo-bindings/v4),
 // the caller-hash and canonical-file proofs, the CODEOWNERS and conventions
 // README materialization proofs, the config-seam conformance proof, the
 // tool-pin admission proof, and the license content proof orchestrated
@@ -17,12 +17,13 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 )
 
 // BindingsSchemaVersion is the canonical repo-bindings schema version
 // published by this home.
-const BindingsSchemaVersion = 3
+const BindingsSchemaVersion = 4
 
 // QualitySchemaVersion is the config-seam schema version this verifier proves.
 const QualitySchemaVersion = 4
@@ -33,24 +34,15 @@ const (
 	maxArtifactCount = 32
 )
 
-// byteIdentityArtifactFamilies is the closed set of byte-identity config
-// families the verifier proves; the workspace document of the derived
-// package manager is the class-four policy proof and binds through the
-// registry's derivation block instead — never through an artifact row,
-// because a second binding path for one file is a double truth.
-var byteIdentityArtifactFamilies = map[string]struct{}{
-	"tsconfig": {},
-	"vitest":   {},
-	"tsdown":   {},
-	"eslint":   {},
-}
-
-// compositionArtifactFamilies is the closed set of composition config
-// families: the tenant file renders from an ordered fragment list of its
-// provenance home and proves the rendered governed region byte-exact.
-var compositionArtifactFamilies = map[string]struct{}{
-	"vscodeignore": {},
-}
+// The artifact families are free grammar tokens: the fleet carries no family
+// vocabulary. Byte-identity and composition bindings are decided by the
+// shape of the binding itself — a bound fragment list renders from the
+// provenance home's pinned contract registry and proves the rendered file
+// byte-exact; an absent list binds byte identity through the territory. The
+// workspace document of the derived package manager is the class-four policy
+// proof and binds through the registry's derivation block instead — never
+// through an artifact row, because a second binding path for one file is a
+// double truth.
 
 // distributionClasses is the closed artifact-class axis of the manifest: the
 // distribution shape the fleet's declaration-coupling proofs bind against.
@@ -71,22 +63,25 @@ var (
 	callerFilePattern = regexp.MustCompile(`^\.github/workflows/[a-z0-9-]+\.yml$`)
 	masterPattern     = regexp.MustCompile(`^hosting-platforms/github/workflows/callers/[a-z0-9-]+/[a-z0-9-]+\.yml$`)
 	categoryPattern   = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*){0,2}$`)
-	kebabNamePattern  = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	kebabNamePattern  = regexp.MustCompile(kebabTokenPatternSource)
 )
 
-// ArtifactFamilies lists the closed artifact family sets the decoder accepts:
-// the byte-identity families and the composition families, each sorted. The
-// home's contract test proves the schema's family enum equals this union, so
-// schema and decoder can never drift apart in one direction.
-func ArtifactFamilies() (byteIdentity []string, composition []string) {
-	byteIdentity = sortedKeys(byteIdentityArtifactFamilies)
-	composition = sortedKeys(compositionArtifactFamilies)
-	return byteIdentity, composition
-}
+// kebabTokenPatternSource is the shared single-segment kebab grammar of the
+// manifest's free token surfaces: the config family token and the provenance
+// home name. Families are vocabulary of the provenance home's registry data,
+// never of the fleet; the schema lockstep proves the v4 schema's family
+// pattern equals this source.
+const kebabTokenPatternSource = "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+
+// ArtifactFamilyGrammar reports the pattern source the decoder validates
+// config family and provenance home tokens against. The home's contract
+// test proves the v4 schema's family pattern equals this source, so schema
+// and decoder can never drift apart in either direction.
+func ArtifactFamilyGrammar() string { return kebabTokenPatternSource }
 
 // DistributionClasses lists the closed artifact-class axis the decoder
 // accepts, sorted. The home's contract test proves the schema's distribution
-// enum equals this set through the same lockstep direction.
+// enum equals this set so schema and decoder can never drift apart.
 func DistributionClasses() []string {
 	return sortedKeys(distributionClasses)
 }
@@ -142,14 +137,34 @@ type GitignoreBinding struct {
 	SHA256    string
 }
 
+// DependabotBinding binds the dependabot topic in one of two mutually
+// exclusive forms. A managed binding carries the tenant path, the ordered
+// fragment list, and the hash of the rendered governed file: the governed
+// file has no free project block, so the hash proves the complete bytes.
+// An unmanaged binding (Managed false) names the tenant path plus the
+// reason no official dependency ecosystem applies to the repository; the
+// verifier then proves the physical absence of the file at that path. The
+// two forms are the adoption-union binding class; its law and field
+// vocabulary are documented in
+// docs/conventions/canonical-file-family/binding-class-taxonomy.md.
+type DependabotBinding struct {
+	Path      string
+	Fragments []string
+	SHA256    string
+	Managed   bool
+	Reason    string
+}
+
 // FileBindings carries the canonical file topics. The byte-identical topics
 // compare by hash; the gitignore topic composes at bind time from the bound
-// fragment list and proves the rendered governed region byte-exact.
+// fragment list and proves the rendered governed region byte-exact; the
+// dependabot topic composes the same way from its own fragment family, or
+// declares the family unmanaged.
 type FileBindings struct {
 	Lefthook      FileBinding
 	Gitattributes FileBinding
 	Gitignore     GitignoreBinding
-	Dependabot    FileBinding
+	Dependabot    DependabotBinding
 }
 
 // CodeownersBinding binds the ownership render values.
@@ -185,24 +200,30 @@ type TerritoryPin struct {
 	SHA        string
 }
 
-// RegistryPin binds the territory category registry instance: its
-// territory-relative path and its content hash.
+// RegistryPin binds one pinned contract registry instance: its
+// repository-relative path within the owning home and its content hash. The
+// territory category registry carries the derivation block; a provenance
+// home's contract registry carries the composition block and the fragment
+// membership.
 type RegistryPin struct {
 	Path   string
 	SHA256 string
 }
 
 // ArtifactBinding binds one config artifact topic: the tenant path, its
-// config family, the content hash the verifier proves against both the tenant
-// file and the pinned artifact of the provenance home, the optional
-// provenance home (an empty home binds the toolchain territory), and the
-// ordered composition fragment list of a composition family.
+// config family token, the content hash the verifier proves against both the
+// tenant file and the pinned artifact of the provenance home, the optional
+// provenance home (an empty home binds the toolchain territory), the digest
+// pin of the provenance home's contract registry, and the ordered
+// composition fragment list. A bound fragment list makes the binding a
+// composition; it requires the provenance home and its registry pin.
 type ArtifactBinding struct {
-	Family    string
-	Path      string
-	SHA256    string
-	Home      string
-	Fragments []string
+	Family       string
+	Path         string
+	SHA256       string
+	Home         string
+	HomeRegistry *RegistryPin
+	Fragments    []string
 }
 
 // ToolchainBindings binds the territory config topics. A nil binding skips
@@ -219,7 +240,7 @@ type ToolchainBindings struct {
 	SourceRoots []string
 }
 
-// Bindings is the tenant's canonical binding manifest (repo-bindings/v3).
+// Bindings is the tenant's canonical binding manifest (repo-bindings/v4).
 // Distribution carries the optional artifact-class axis.
 type Bindings struct {
 	SchemaVersion int
@@ -284,11 +305,30 @@ type gitignoreJSON struct {
 	SHA256    string   `json:"sha256"`
 }
 
+// adoptionUnionJSON is the wire form of an adoption-union class binding: the
+// managed form carries the ordered fragment list plus the rendered-file hash;
+// the unmanaged form declares managed false together with a named reason and
+// carries neither fragments nor a hash. The class is defined in
+// docs/conventions/canonical-file-family/binding-class-taxonomy.md; the
+// dependabot topic is its first member, and every future content-dependent
+// files topic selects this class instead of inventing a new binding shape.
+type adoptionUnionJSON struct {
+	Path      string   `json:"path"`
+	Fragments []string `json:"fragments"`
+	SHA256    string   `json:"sha256"`
+	Managed   *bool    `json:"managed"`
+	Reason    string   `json:"reason"`
+}
+
+// filesJSON is the wire form of the canonical file bindings. The byte-
+// identical topics bind through fileJSON, the mandated-fragment topic through
+// gitignoreJSON, and the adoption-union topics through adoptionUnionJSON —
+// the three binding classes of the family, never a per-topic invention.
 type filesJSON struct {
-	Lefthook      fileJSON      `json:"lefthook"`
-	Gitattributes fileJSON      `json:"gitattributes"`
-	Gitignore     gitignoreJSON `json:"gitignore"`
-	Dependabot    fileJSON      `json:"dependabot"`
+	Lefthook      fileJSON          `json:"lefthook"`
+	Gitattributes fileJSON          `json:"gitattributes"`
+	Gitignore     gitignoreJSON     `json:"gitignore"`
+	Dependabot    adoptionUnionJSON `json:"dependabot"`
 }
 
 type codeownersJSON struct {
@@ -324,11 +364,12 @@ type registryJSON struct {
 }
 
 type artifactJSON struct {
-	Family    string   `json:"family"`
-	Path      string   `json:"path"`
-	SHA256    string   `json:"sha256"`
-	Home      string   `json:"home"`
-	Fragments []string `json:"fragments"`
+	Family       string        `json:"family"`
+	Path         string        `json:"path"`
+	SHA256       string        `json:"sha256"`
+	Home         string        `json:"home"`
+	HomeRegistry *registryJSON `json:"homeRegistry"`
+	Fragments    []string      `json:"fragments"`
 }
 
 type toolchainJSON struct {
@@ -426,7 +467,7 @@ func validateDocument(document bindingsDocument) (Bindings, error) {
 			Lefthook:      FileBinding(document.Files.Lefthook),
 			Gitattributes: FileBinding(document.Files.Gitattributes),
 			Gitignore:     GitignoreBinding(document.Files.Gitignore),
-			Dependabot:    FileBinding(document.Files.Dependabot),
+			Dependabot:    dependabotBindingFrom(document.Files.Dependabot),
 		},
 		Codeowners: CodeownersBinding{
 			Path:         document.Codeowners.Path,
@@ -516,7 +557,6 @@ func validateFiles(files filesJSON) error {
 	}{
 		{name: "lefthook", binding: files.Lefthook},
 		{name: "gitattributes", binding: files.Gitattributes},
-		{name: "dependabot", binding: files.Dependabot},
 	} {
 		if err := validateManifestPath("files."+topic.name+".path", topic.binding.Path); err != nil {
 			return err
@@ -534,7 +574,58 @@ func validateFiles(files filesJSON) error {
 	if !hashPattern.MatchString(files.Gitignore.SHA256) {
 		return errors.New("files.gitignore.sha256 must be a lowercase SHA-256 hex digest")
 	}
+	return validateAdoptionUnion("files.dependabot", files.Dependabot)
+}
+
+// validateAdoptionUnion validates the two exclusive forms of the adoption-
+// union binding class for one topic's field prefix: a managed binding
+// requires the ordered fragment list plus the rendered-file hash and forbids
+// the exception justification; an unmanaged binding forbids both composition
+// fields and requires a named reason. An omitted managed flag declares the
+// managed form, so every existing manifest keeps its meaning. The vocabulary
+// law lives in
+// docs/conventions/canonical-file-family/binding-class-taxonomy.md; every
+// future adoption-union topic calls this same motif.
+func validateAdoptionUnion(fieldPrefix string, binding adoptionUnionJSON) error {
+	if err := validateManifestPath(fieldPrefix+".path", binding.Path); err != nil {
+		return err
+	}
+	if binding.Managed != nil && !*binding.Managed {
+		if len(binding.Fragments) > 0 {
+			return errors.New(fieldPrefix + ": an unmanaged binding must not carry fragments")
+		}
+		if binding.SHA256 != "" {
+			return errors.New(fieldPrefix + ": an unmanaged binding must not carry a sha256")
+		}
+		if binding.Reason == "" {
+			return errors.New(fieldPrefix + ".reason must name the reason no official ecosystem applies when managed is false")
+		}
+		return nil
+	}
+	if binding.Reason != "" {
+		return errors.New(fieldPrefix + ": a managed binding must not carry a reason; the justification of the exception has no meaning on the managed form")
+	}
+	if len(binding.Fragments) == 0 {
+		return errors.New(fieldPrefix + ": a managed binding must carry at least the core fragment")
+	}
+	if err := ValidateCanonicalFragments(binding.Fragments); err != nil {
+		return fmt.Errorf("%s.fragments %s", fieldPrefix, err)
+	}
+	if !hashPattern.MatchString(binding.SHA256) {
+		return errors.New(fieldPrefix + ".sha256 must be a lowercase SHA-256 hex digest")
+	}
 	return nil
+}
+
+// dependabotBindingFrom converts the wire form into the domain binding.
+func dependabotBindingFrom(binding adoptionUnionJSON) DependabotBinding {
+	return DependabotBinding{
+		Path:      binding.Path,
+		Fragments: slices.Clone(binding.Fragments),
+		SHA256:    binding.SHA256,
+		Managed:   binding.Managed == nil || *binding.Managed,
+		Reason:    binding.Reason,
+	}
 }
 
 func validateCodeowners(codeowners codeownersJSON) error {
@@ -615,10 +706,8 @@ func validateToolchain(toolchain *toolchainJSON) (*ToolchainBindings, error) {
 	seen := make(map[string]struct{}, len(toolchain.Artifacts))
 	artifacts := make([]ArtifactBinding, 0, len(toolchain.Artifacts))
 	for _, artifact := range toolchain.Artifacts {
-		_, byteIdentity := byteIdentityArtifactFamilies[artifact.Family]
-		_, composition := compositionArtifactFamilies[artifact.Family]
-		if !byteIdentity && !composition {
-			return nil, fmt.Errorf("toolchain.artifacts family must be eslint, tsconfig, tsdown, vitest, or vscodeignore: %q", artifact.Family)
+		if !kebabNamePattern.MatchString(artifact.Family) {
+			return nil, fmt.Errorf("toolchain.artifacts family must be a lowercase kebab grammar token: %q", artifact.Family)
 		}
 		if err := validateManifestPath("toolchain.artifacts.path", artifact.Path); err != nil {
 			return nil, err
@@ -629,20 +718,39 @@ func validateToolchain(toolchain *toolchainJSON) (*ToolchainBindings, error) {
 		if artifact.Home != "" && !kebabNamePattern.MatchString(artifact.Home) {
 			return nil, fmt.Errorf("toolchain.artifacts home for the family %s must be a lowercase kebab repository name: %q", artifact.Family, artifact.Home)
 		}
-		if byteIdentity && len(artifact.Fragments) > 0 {
-			return nil, fmt.Errorf("toolchain.artifacts fragments bind only on composition families, not on the byte-identity family %q", artifact.Family)
+		binding := ArtifactBinding{
+			Family:    artifact.Family,
+			Path:      artifact.Path,
+			SHA256:    artifact.SHA256,
+			Home:      artifact.Home,
+			Fragments: artifact.Fragments,
 		}
-		if composition {
+		if len(artifact.Fragments) > 0 {
+			if binding.Home == "" {
+				return nil, fmt.Errorf("toolchain.artifacts fragments for the family %s require the provenance home", artifact.Family)
+			}
+			if artifact.HomeRegistry == nil {
+				return nil, fmt.Errorf("toolchain.artifacts fragments for the family %s require the pinned home registry", artifact.Family)
+			}
+			if err := validateManifestPath("toolchain.artifacts.homeRegistry.path", artifact.HomeRegistry.Path); err != nil {
+				return nil, err
+			}
+			if !hashPattern.MatchString(artifact.HomeRegistry.SHA256) {
+				return nil, fmt.Errorf("toolchain.artifacts homeRegistry.sha256 for the family %s must be a lowercase SHA-256 hex digest", artifact.Family)
+			}
+			binding.HomeRegistry = &RegistryPin{Path: artifact.HomeRegistry.Path, SHA256: artifact.HomeRegistry.SHA256}
 			if err := ValidateCanonicalFragments(artifact.Fragments); err != nil {
 				return nil, fmt.Errorf("toolchain.artifacts fragments for the family %s %s", artifact.Family, err)
 			}
+		} else if artifact.HomeRegistry != nil {
+			return nil, fmt.Errorf("toolchain.artifacts homeRegistry binds only on composition bindings, not on the family %q", artifact.Family)
 		}
 		key := artifact.Family + "/" + artifact.Path
 		if _, found := seen[key]; found {
 			return nil, fmt.Errorf("toolchain.artifacts must not repeat a family and path: %q", key)
 		}
 		seen[key] = struct{}{}
-		artifacts = append(artifacts, ArtifactBinding(artifact))
+		artifacts = append(artifacts, binding)
 	}
 	seenRoots := make(map[string]struct{}, len(toolchain.SourceRoots))
 	sourceRoots := make([]string, 0, len(toolchain.SourceRoots))

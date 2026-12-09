@@ -14,12 +14,14 @@ import (
 type provisionFixture struct {
 	homeContents      map[string][]byte
 	territoryContents map[string][]byte
+	provenance        map[string]map[string][]byte
 	tenantContents    map[string][]byte
 	written           map[string][]byte
 	writeErr          error
 	homeErr           error
 	territoryErr      error
 	tenantErr         error
+	provenanceErr     error
 }
 
 // provisioner binds the fixture's seams; a tenant file that does not exist
@@ -43,6 +45,20 @@ func (fixture *provisionFixture) provisioner() Provisioner {
 			contents, found := fixture.territoryContents[path]
 			if !found {
 				return nil, errors.New("no such territory file: " + path)
+			}
+			return contents, nil
+		},
+		ReadProvenance: func(home, path string) ([]byte, error) {
+			if fixture.provenanceErr != nil {
+				return nil, fixture.provenanceErr
+			}
+			byPath, found := fixture.provenance[home]
+			if !found {
+				return nil, errors.New("no such provenance home: " + home)
+			}
+			contents, found := byPath[path]
+			if !found {
+				return nil, errors.New("no such provenance file: " + path)
 			}
 			return contents, nil
 		},
@@ -89,12 +105,36 @@ func provisionTestBindings(t *testing.T, conventions *ConventionsBinding) Bindin
 				Fragments: []string{"core", "go/core"},
 				SHA256:    Sum256Hex(gitignoreRenderedFixture(t)),
 			},
-			Dependabot: FileBinding{Path: ".github/dependabot.yml", SHA256: Sum256Hex([]byte("dependabot-core"))},
+			Dependabot: DependabotBinding{
+				Path:      ".github/dependabot.yml",
+				Fragments: []string{"core", "gomod/core"},
+				SHA256:    Sum256Hex(dependabotRenderedFixture(t)),
+				Managed:   true,
+			},
 		},
 		Codeowners:  CodeownersBinding{Path: ".github/CODEOWNERS", DefaultOwner: "@CyberT33N"},
 		Conventions: conventions,
 		Quality:     QualityBinding{Config: "git-governance.quality.json", SchemaVersion: 4},
 		Tools:       ToolsBinding{Module: "tools/go.mod", CatalogVersion: 1},
+	}
+}
+
+func TestNewProvisionerProvenanceSeam(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "fragment.txt"), []byte("bound"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	provisioner := NewProvisioner(t.TempDir(), t.TempDir(), t.TempDir(), map[string]string{"prov": home})
+	contents, err := provisioner.ReadProvenance("prov", "fragment.txt")
+	if err != nil || string(contents) != "bound" {
+		t.Fatalf("ReadProvenance = %q, %v", contents, err)
+	}
+	if _, err := provisioner.ReadProvenance("missing", "fragment.txt"); err == nil || !strings.Contains(err.Error(), "carries no checkout root") {
+		t.Fatalf("err = %v", err)
+	}
+	empty := Provisioner{}
+	if _, err := empty.renderComposition(ArtifactBinding{Family: "vscodeignore", Fragments: []string{"core"}}, PackageIdentity{}); err == nil || !strings.Contains(err.Error(), "no provenance-home read seam") {
+		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -107,10 +147,12 @@ func passingProvisionFixture(t *testing.T) *provisionFixture {
 		"hosting-platforms/github/workflows/callers/go/ci.yml":        []byte("caller-master"),
 		"hosting-platforms/github/files/lefthook/lefthook.yml":        []byte("lefthook-core"),
 		"hosting-platforms/github/files/gitattributes/.gitattributes": []byte("gitattributes-core"),
-		"hosting-platforms/github/files/dependabot/dependabot-go.yml": []byte("dependabot-core"),
 		"hosting-platforms/github/files/codeowners/CODEOWNERS.tmpl":   []byte("# contract\n\n* {{defaultOwner}}\n"),
 	}
 	for path, contents := range gitignoreFixtureHome() {
+		homeContents[path] = contents
+	}
+	for path, contents := range dependabotFixtureHome() {
 		homeContents[path] = contents
 	}
 	return &provisionFixture{
@@ -144,7 +186,7 @@ func TestPlanMaterializesEveryBoundSurface(t *testing.T) {
 		{Path: ".github/workflows/ci.yml", Contents: []byte("caller-master"), Source: "master hosting-platforms/github/workflows/callers/go/ci.yml"},
 		{Path: "lefthook.yml", Contents: []byte("lefthook-core"), Source: "master hosting-platforms/github/files/lefthook/lefthook.yml"},
 		{Path: ".gitattributes", Contents: []byte("gitattributes-core"), Source: "master hosting-platforms/github/files/gitattributes/.gitattributes"},
-		{Path: ".github/dependabot.yml", Contents: []byte("dependabot-core"), Source: "master hosting-platforms/github/files/dependabot/dependabot-go.yml"},
+		{Path: ".github/dependabot.yml", Contents: dependabotRenderedFixture(t), Source: "render dependabot core + gomod/core"},
 		{Path: ".gitignore", Contents: rendered, Source: "render gitignore core + go/core"},
 		{Path: ".github/CODEOWNERS", Contents: []byte("# contract\n\n* @CyberT33N\n"), Source: "render hosting-platforms/github/files/codeowners/CODEOWNERS.tmpl"},
 	}
@@ -193,6 +235,91 @@ func TestPlanRejectsAnUnreadableFileTopicMaster(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "read the canonical lefthook master") {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+// TestPlanDependabot proves the write exposure of the adoption-union class:
+// the managed binding materializes the rendered governed file after the hash
+// proof; the unmanaged binding provisions nothing and refuses a stale tenant
+// file, so the plan never leaves governed content the verifier would fail.
+func TestPlanDependabot(t *testing.T) {
+	rendered := func(t *testing.T) []byte { return dependabotRenderedFixture(t) }
+
+	t.Run("materializes the rendered governed file", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		materials, err := fixture.provisioner().Plan(provisionTestBindings(t, nil))
+		if err != nil {
+			t.Fatalf("Plan: %v", err)
+		}
+		material := materialByPath(t, materials, ".github/dependabot.yml")
+		if string(material.Contents) != string(rendered(t)) {
+			t.Fatalf("dependabot contents = %q", string(material.Contents))
+		}
+		if material.Source != "render dependabot core + gomod/core" {
+			t.Fatalf("source = %q", material.Source)
+		}
+	})
+
+	t.Run("rejects a diverging rendered hash", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot.SHA256 = strings.Repeat("0", 64)
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "the rendered dependabot file hashes") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("rejects an unknown fragment", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot.Fragments = []string{"core", "unknown/area"}
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "the bound dependabot fragments do not render") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("an unmanaged binding provisions nothing", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		materials, err := fixture.provisioner().Plan(bindings)
+		if err != nil {
+			t.Fatalf("Plan: %v", err)
+		}
+		for _, material := range materials {
+			if material.Path == ".github/dependabot.yml" {
+				t.Fatal("an unmanaged binding must not materialize the governed file")
+			}
+		}
+	})
+
+	t.Run("an unmanaged binding refuses a stale tenant file", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		fixture.tenantContents[".github/dependabot.yml"] = []byte("stale governed file\n")
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "declares dependabot unmanaged; remove the file first") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("an unmanaged binding propagates a tenant read error", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		provisioner := fixture.provisioner()
+		provisioner.ReadTenant = func(path string) ([]byte, error) {
+			if path == ".github/dependabot.yml" {
+				return nil, errors.New("boom")
+			}
+			return nil, fs.ErrNotExist
+		}
+		bindings := provisionTestBindings(t, nil)
+		bindings.Files.Dependabot = DependabotBinding{Path: ".github/dependabot.yml", Managed: false, Reason: "no official ecosystem applies"}
+		if _, err := provisioner.Plan(bindings); err == nil || !strings.Contains(err.Error(), "read the tenant .github/dependabot.yml: boom") {
+			t.Fatalf("err = %v", err)
+		}
+	})
 }
 
 func TestPlanGitignore(t *testing.T) {
@@ -410,7 +537,7 @@ func TestNewProvisionerReportsAnUnwritableParent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tenant, ".github"), []byte("file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := NewProvisioner(tenant, home, t.TempDir()).Apply(provisionTestBindings(t, nil))
+	_, err := NewProvisioner(tenant, home, t.TempDir(), nil).Apply(provisionTestBindings(t, nil))
 	if err == nil || !strings.Contains(err.Error(), "write .github/workflows/ci.yml") {
 		t.Fatalf("err = %v", err)
 	}
@@ -444,7 +571,7 @@ func TestNewProvisionerBindsProductionSeams(t *testing.T) {
 	}
 	bindings := provisionTestBindings(t, nil)
 	bindings.Toolchain = provisionTestToolchain(t)
-	materials, err := NewProvisioner(tenant, home, territory).Apply(bindings)
+	materials, err := NewProvisioner(tenant, home, territory, map[string]string{"vscode-extension-governance": t.TempDir()}).Apply(bindings)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -647,7 +774,26 @@ func TestPlanToolchainArtifacts(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects a composition family without an implemented render", func(t *testing.T) {
+	t.Run("materializes the rendered composition of the provenance home", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		fixture.territoryContents = territoryFixtureContents()
+		fixture.provenance = map[string]map[string][]byte{"vscode-extension-governance": testCompositionTree()}
+		bindings := provisionToolchainBindings(t)
+		bindings.Toolchain.Artifacts = append(bindings.Toolchain.Artifacts, compositionArtifactFixture(t))
+		materials, err := fixture.provisioner().Plan(bindings)
+		if err != nil {
+			t.Fatalf("Plan: %v", err)
+		}
+		material := materialByPath(t, materials, ".vscodeignore")
+		if want := string(compositionRenderFixture(t)); string(material.Contents) != want {
+			t.Fatalf("composition contents = %q, want %q", string(material.Contents), want)
+		}
+		if material.Source != "compose vscode-extension-governance core + node/core + package-manager/pnpm" {
+			t.Fatalf("source = %q", material.Source)
+		}
+	})
+
+	t.Run("rejects a composition binding without a pinned home registry", func(t *testing.T) {
 		fixture := passingProvisionFixture(t)
 		fixture.territoryContents = territoryFixtureContents()
 		bindings := provisionToolchainBindings(t)
@@ -656,10 +802,36 @@ func TestPlanToolchainArtifacts(t *testing.T) {
 			Path:      ".vscodeignore",
 			SHA256:    strings.Repeat("e", 64),
 			Home:      "vscode-extension-governance",
-			Fragments: []string{"core", "node"},
+			Fragments: []string{"core", "node/core"},
 		})
 		_, err := fixture.provisioner().Plan(bindings)
-		if err == nil || !strings.Contains(err.Error(), `no implemented composition render for the family "vscodeignore"`) {
+		if err == nil || !strings.Contains(err.Error(), "carries no pinned home registry") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("rejects a composition whose provenance home is not bound", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		fixture.territoryContents = territoryFixtureContents()
+		fixture.provenance = map[string]map[string][]byte{}
+		bindings := provisionToolchainBindings(t)
+		bindings.Toolchain.Artifacts = append(bindings.Toolchain.Artifacts, compositionArtifactFixture(t))
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "read the pinned home registry") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("rejects a diverging bound composition hash", func(t *testing.T) {
+		fixture := passingProvisionFixture(t)
+		fixture.territoryContents = territoryFixtureContents()
+		fixture.provenance = map[string]map[string][]byte{"vscode-extension-governance": testCompositionTree()}
+		bindings := provisionToolchainBindings(t)
+		artifact := compositionArtifactFixture(t)
+		artifact.SHA256 = strings.Repeat("0", 64)
+		bindings.Toolchain.Artifacts = append(bindings.Toolchain.Artifacts, artifact)
+		_, err := fixture.provisioner().Plan(bindings)
+		if err == nil || !strings.Contains(err.Error(), "not the bound") {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -693,7 +865,7 @@ func TestPlanToolchainArtifacts(t *testing.T) {
 	})
 }
 
-func TestPlanPnpmWorkspace(t *testing.T) {
+func TestPlanWorkspacePolicy(t *testing.T) {
 	t.Run("provisions the baseline with an empty catalog for a fresh tenant", func(t *testing.T) {
 		fixture := passingProvisionFixture(t)
 		fixture.territoryContents = territoryFixtureContents()
@@ -740,7 +912,7 @@ func TestPlanPnpmWorkspace(t *testing.T) {
 		fixture.territoryContents = territoryFixtureContents()
 		delete(fixture.territoryContents, "configs/pnpm/pnpm-workspace.base.yaml")
 		_, err := fixture.provisioner().Plan(provisionToolchainBindings(t))
-		if err == nil || !strings.Contains(err.Error(), "read the territory pnpm fortress baseline") {
+		if err == nil || !strings.Contains(err.Error(), "read the territory fortress baseline") {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -750,7 +922,7 @@ func TestPlanPnpmWorkspace(t *testing.T) {
 		fixture.territoryContents = territoryFixtureContents()
 		fixture.territoryContents["configs/pnpm/pnpm-workspace.base.yaml"] = []byte("just a scalar\n")
 		_, err := fixture.provisioner().Plan(provisionToolchainBindings(t))
-		if err == nil || !strings.Contains(err.Error(), "the territory pnpm fortress baseline configs/pnpm/pnpm-workspace.base.yaml must be a valid YAML mapping") {
+		if err == nil || !strings.Contains(err.Error(), "the territory fortress baseline configs/pnpm/pnpm-workspace.base.yaml must be a valid YAML mapping") {
 			t.Fatalf("err = %v", err)
 		}
 	})

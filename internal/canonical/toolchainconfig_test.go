@@ -9,12 +9,12 @@ import (
 // testTerritorySHA is the fixture territory trust anchor.
 const testTerritorySHA = "1234567890123456789012345678901234567890"
 
-// testPnpmBaseline is the fixture fortress baseline of the territory.
-const testPnpmBaseline = "minimumReleaseAge: 10080\ntrustPolicy: no-downgrade\ncatalog: {}\ncatalogMode: strict\ncleanupUnusedCatalogs: true\n"
+// testWorkspaceBaseline is the fixture fortress baseline of the territory.
+const testWorkspaceBaseline = "minimumReleaseAge: 10080\ntrustPolicy: no-downgrade\ncatalog: {}\ncatalogMode: strict\ncleanupUnusedCatalogs: true\n"
 
-// testPnpmTenant is a conforming tenant workspace: the governed keys carry
-// the baseline values, the catalog content is the tenant's own set.
-const testPnpmTenant = "minimumReleaseAge: 10080\ntrustPolicy: no-downgrade\ncatalog:\n  zod: 4.6.5\ncatalogMode: strict\ncleanupUnusedCatalogs: true\n"
+// testWorkspaceTenant is a conforming tenant workspace: the governed keys
+// carry the baseline values, the catalog content is the tenant's own set.
+const testWorkspaceTenant = "minimumReleaseAge: 10080\ntrustPolicy: no-downgrade\ncatalog:\n  zod: 4.6.5\ncatalogMode: strict\ncleanupUnusedCatalogs: true\n"
 
 // testBundlerLeaf is a conforming bundler-owned delivery lane with comments
 // and a schema URL whose slashes must survive the comment stripping.
@@ -45,6 +45,7 @@ func territoryRegistryJSON() string {
 type toolchainFixture struct {
 	territory    map[string][]byte
 	tenant       map[string][]byte
+	provenance   map[string][]byte
 	territoryErr error
 	tenantErr    error
 }
@@ -58,6 +59,16 @@ func (fixture toolchainFixture) verifier() Verifier {
 			contents, found := fixture.territory[path]
 			if !found {
 				return nil, fmt.Errorf("no such territory file: %s", path)
+			}
+			return contents, nil
+		},
+		ReadProvenance: func(home, path string) ([]byte, error) {
+			if home != "vscode-extension-governance" {
+				return nil, fmt.Errorf("no provenance home: %s", home)
+			}
+			contents, found := fixture.provenance[path]
+			if !found {
+				return nil, fmt.Errorf("no such provenance file: %s", path)
 			}
 			return contents, nil
 		},
@@ -85,13 +96,13 @@ func toolchainFixtureContents() (map[string][]byte, map[string][]byte) {
 		"configs/registry.json": []byte(territoryRegistryJSON()),
 		"configs/tsconfig/single-project/bundler-owned/tsconfig.base.json": []byte("base-canonical"),
 		"configs/tsdown/single-project/bundler-owned/tsdown.config.ts":     []byte("tsdown-canonical"),
-		"configs/pnpm/pnpm-workspace.base.yaml":                            []byte(testPnpmBaseline),
+		"configs/pnpm/pnpm-workspace.base.yaml":                            []byte(testWorkspaceBaseline),
 	}
 	tenant := map[string][]byte{
 		"tsconfig.base.json":  []byte("base-canonical"),
 		"tsdown.config.ts":    []byte("tsdown-canonical"),
 		"tsconfig.node.json":  []byte(testBundlerLeaf),
-		"pnpm-workspace.yaml": []byte(testPnpmTenant),
+		"pnpm-workspace.yaml": []byte(testWorkspaceTenant),
 		"package.json":        []byte("{\"packageManager\": \"pnpm@12.17.0\"}\n"),
 	}
 	return territory, tenant
@@ -262,18 +273,79 @@ func TestVerifyConfigArtifactsProofs(t *testing.T) {
 		findings := fixture.verifier().verifyToolchainConfig(Bindings{Toolchain: toolchainBinding()}, seamWithCategory("single-project/bundler-owned"))
 		assertFindingContains(t, findings, "the tenant tsconfig.base.json hash")
 	})
-	t.Run("a composition family reports the missing proof", func(t *testing.T) {
+	t.Run("a composition binding renders and proves against the provenance home", func(t *testing.T) {
 		fixture := passingToolchainFixture()
+		fixture.provenance = testCompositionTree()
+		fixture.tenant[".vscodeignore"] = compositionRenderFixture(t)
 		binding := toolchainBinding()
-		binding.Artifacts = append(binding.Artifacts, ArtifactBinding{
-			Family:    "vscodeignore",
-			Path:      ".vscodeignore",
-			SHA256:    strings.Repeat("9", 64),
-			Home:      "vscode-extension-governance",
-			Fragments: []string{"core", "node/core"},
-		})
+		binding.Artifacts = append(binding.Artifacts, compositionArtifactFixture(t))
 		findings := fixture.verifier().verifyToolchainConfig(Bindings{Toolchain: binding}, seamWithCategory("single-project/bundler-owned"))
-		assertFindingContains(t, findings, "no implemented composition proof")
+		if len(findings) != 0 {
+			t.Fatalf("findings = %v", findings)
+		}
+	})
+	t.Run("an unbound provenance seam fails closed", func(t *testing.T) {
+		fixture := passingToolchainFixture()
+		verifier := fixture.verifier()
+		verifier.ReadProvenance = nil
+		binding := toolchainBinding()
+		binding.Artifacts = append(binding.Artifacts, compositionArtifactFixture(t))
+		findings := verifier.verifyToolchainConfig(Bindings{Toolchain: binding}, seamWithCategory("single-project/bundler-owned"))
+		assertFindingContains(t, findings, "no provenance-home read seam")
+	})
+	t.Run("a diverging bound composition hash is a finding", func(t *testing.T) {
+		fixture := passingToolchainFixture()
+		fixture.provenance = testCompositionTree()
+		fixture.tenant[".vscodeignore"] = compositionRenderFixture(t)
+		binding := toolchainBinding()
+		artifact := compositionArtifactFixture(t)
+		artifact.SHA256 = strings.Repeat("0", 64)
+		binding.Artifacts = append(binding.Artifacts, artifact)
+		findings := fixture.verifier().verifyToolchainConfig(Bindings{Toolchain: binding}, seamWithCategory("single-project/bundler-owned"))
+		assertFindingContains(t, findings, "not the bound")
+	})
+	t.Run("a composition with an unreadable tenant file is a finding", func(t *testing.T) {
+		fixture := passingToolchainFixture()
+		fixture.provenance = testCompositionTree()
+		binding := toolchainBinding()
+		binding.Artifacts = append(binding.Artifacts, compositionArtifactFixture(t))
+		findings := fixture.verifier().verifyToolchainConfig(Bindings{Toolchain: binding}, seamWithCategory("single-project/bundler-owned"))
+		assertFindingContains(t, findings, "no such tenant file")
+	})
+	t.Run("a diverging tenant composition is a finding", func(t *testing.T) {
+		fixture := passingToolchainFixture()
+		fixture.provenance = testCompositionTree()
+		fixture.tenant[".vscodeignore"] = append(append([]byte{}, compositionRenderFixture(t)...), []byte("# drift\n")...)
+		binding := toolchainBinding()
+		binding.Artifacts = append(binding.Artifacts, compositionArtifactFixture(t))
+		findings := fixture.verifier().verifyToolchainConfig(Bindings{Toolchain: binding}, seamWithCategory("single-project/bundler-owned"))
+		assertFindingContains(t, findings, "not the byte-exact composition")
+	})
+	t.Run("a foreign exclusive-area fragment is a finding", func(t *testing.T) {
+		fixture := passingToolchainFixture()
+		tree := testCompositionTree()
+		tree["configs/vscodeignore/fragments/package-manager/npm.vscodeignore"] = []byte(".npmrc\n")
+		fixture.provenance = tree
+		registry := strings.Replace(testHomeRegistryJSON, `"concerns": ["pnpm"]`, `"concerns": ["pnpm", "npm"]`, 1)
+		tree["configs/vscodeignore/registry.json"] = []byte(registry)
+		binding := toolchainBinding()
+		pin := testHomeRegistryPin()
+		pin.SHA256 = Sum256Hex([]byte(registry))
+		artifact := ArtifactBinding{
+			Family:       "vscodeignore",
+			Path:         ".vscodeignore",
+			Home:         "vscode-extension-governance",
+			HomeRegistry: &pin,
+			Fragments:    []string{"core", "node/core", "package-manager/npm"},
+		}
+		rendered, err := compositionRender(compositionReadSeam(tree), artifact, PackageIdentity{Name: "pnpm", Version: "12.17.0"})
+		if err == nil {
+			t.Fatalf("expected the exclusive-area coupling error, rendered %d bytes", len(rendered))
+		}
+		artifact.SHA256 = strings.Repeat("9", 64)
+		binding.Artifacts = append(binding.Artifacts, artifact)
+		findings := fixture.verifier().verifyToolchainConfig(Bindings{Toolchain: binding}, seamWithCategory("single-project/bundler-owned"))
+		assertFindingContains(t, findings, "the derived identity is \"pnpm\"")
 	})
 }
 
@@ -336,7 +408,7 @@ func TestVerifyConfigDeliveryLaneProofs(t *testing.T) {
 	})
 }
 
-func TestVerifyConfigPnpmWorkspaceProofs(t *testing.T) {
+func TestVerifyWorkspacePolicyProofs(t *testing.T) {
 	t.Run("missing governed key", func(t *testing.T) {
 		fixture := passingToolchainFixture()
 		fixture.tenant["pnpm-workspace.yaml"] = []byte("minimumReleaseAge: 10080\n")
@@ -345,7 +417,7 @@ func TestVerifyConfigPnpmWorkspaceProofs(t *testing.T) {
 	})
 	t.Run("divergent governed value", func(t *testing.T) {
 		fixture := passingToolchainFixture()
-		fixture.tenant["pnpm-workspace.yaml"] = []byte(strings.Replace(testPnpmTenant, "10080", "99999", 1))
+		fixture.tenant["pnpm-workspace.yaml"] = []byte(strings.Replace(testWorkspaceTenant, "10080", "99999", 1))
 		findings := fixture.verifier().verifyToolchainConfig(Bindings{Toolchain: toolchainBinding()}, seamWithCategory("single-project/bundler-owned"))
 		assertFindingContains(t, findings, "the fortress baseline binds")
 	})
@@ -534,25 +606,25 @@ func TestCategoryTerritoryDirDerivesTheIdentity(t *testing.T) {
 // mutate.
 func toolchainJSONFragment(mutation func(s string) string) string {
 	base := `"toolchain": {
-  "territory": { "repository": "t33n-software/node-quality-authority", "sha": "` + testTerritorySHA + `" },
-  "registry": { "path": "configs/registry.json", "sha256": "` + strings.Repeat("1", 64) + `" },
-  "category": "single-project/bundler-owned",
-  "artifacts": [
-    { "family": "tsconfig", "path": "tsconfig.base.json", "sha256": "` + strings.Repeat("2", 64) + `" },
-    { "family": "vscodeignore", "path": ".vscodeignore", "sha256": "` + strings.Repeat("7", 64) + `", "home": "vscode-extension-governance", "fragments": ["core", "node/core"] }
-  ],
-   "sourceRoots": ["src"]
+   "territory": { "repository": "t33n-software/node-quality-authority", "sha": "` + testTerritorySHA + `" },
+   "registry": { "path": "configs/registry.json", "sha256": "` + strings.Repeat("1", 64) + `" },
+   "category": "single-project/bundler-owned",
+   "artifacts": [
+     { "family": "tsconfig", "path": "tsconfig.base.json", "sha256": "` + strings.Repeat("2", 64) + `" },
+     { "family": "vscodeignore", "path": ".vscodeignore", "sha256": "` + strings.Repeat("7", 64) + `", "home": "vscode-extension-governance", "homeRegistry": { "path": "configs/vscodeignore/registry.json", "sha256": "` + strings.Repeat("8", 64) + `" }, "fragments": ["core", "node/core"] }
+   ],
+    "sourceRoots": ["src"]
  }`
 	return mutation(base)
 }
 
 func TestDecodeBindingsToolchainSection(t *testing.T) {
 	t.Run("valid section decodes", func(t *testing.T) {
-		manifest := "{" + `"schemaVersion":3,` +
+		manifest := "{" + `"schemaVersion":4,` +
 			`"home":{"repository":"t33n-software/repository-governance","sha":"` + testHomeSHA + `"},` +
 			`"class":{"qualityGates":"full","codeScanning":true,"licenseHub":false},` +
 			`"callers":[{"file":".github/workflows/ci.yml","master":"hosting-platforms/github/workflows/callers/go/ci.yml","sha256":"` + strings.Repeat("a", 64) + `"}],` +
-			`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","sha256":"` + strings.Repeat("e", 64) + `"}},` +
+			`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","fragments":["core","gomod/core"],"sha256":"` + strings.Repeat("e", 64) + `"}},` +
 			`"codeowners":{"path":".github/CODEOWNERS","defaultOwner":"@CyberT33N"},` +
 			`"quality":{"config":"git-governance.quality.json","schemaVersion":4},` +
 			`"tools":{"module":"tools/go.mod","catalogVersion":1},` +
@@ -572,11 +644,11 @@ func TestDecodeBindingsToolchainSection(t *testing.T) {
 		}
 	})
 	t.Run("absent section decodes", func(t *testing.T) {
-		manifest := "{" + `"schemaVersion":3,` +
+		manifest := "{" + `"schemaVersion":4,` +
 			`"home":{"repository":"t33n-software/repository-governance","sha":"` + testHomeSHA + `"},` +
 			`"class":{"qualityGates":"full","codeScanning":true,"licenseHub":false},` +
 			`"callers":[{"file":".github/workflows/ci.yml","master":"hosting-platforms/github/workflows/callers/go/ci.yml","sha256":"` + strings.Repeat("a", 64) + `"}],` +
-			`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","sha256":"` + strings.Repeat("e", 64) + `"}},` +
+			`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","fragments":["core","gomod/core"],"sha256":"` + strings.Repeat("e", 64) + `"}},` +
 			`"codeowners":{"path":".github/CODEOWNERS","defaultOwner":"@CyberT33N"},` +
 			`"quality":{"config":"git-governance.quality.json","schemaVersion":4},` +
 			`"tools":{"module":"tools/go.mod","catalogVersion":1}}`
@@ -601,31 +673,44 @@ func TestDecodeBindingsToolchainSection(t *testing.T) {
 		{name: "bad registry hash", section: `"toolchain":{"territory":{"repository":"o/r","sha":"` + testTerritorySHA + `"},"registry":{"path":"configs/registry.json","sha256":"short"},"category":"monorepo","artifacts":[{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `"}]}`, contains: "hex digest"},
 		{name: "bad category form", section: `"toolchain":{"territory":{"repository":"o/r","sha":"` + testTerritorySHA + `"},"registry":{"path":"configs/registry.json","sha256":"` + strings.Repeat("1", 64) + `"},"category":"Single_Project","artifacts":[{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `"}]}`, contains: "hierarchical kebab"},
 		{name: "empty artifacts", section: `"toolchain":{"territory":{"repository":"o/r","sha":"` + testTerritorySHA + `"},"registry":{"path":"configs/registry.json","sha256":"` + strings.Repeat("1", 64) + `"},"category":"monorepo","artifacts":[]}`, contains: "between 1 and"},
-		{name: "unknown family", section: toolchainHead + `"artifacts":[{"family":"webpack","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `"}]` + toolchainTail, contains: "must be eslint, tsconfig, tsdown, vitest, or vscodeignore"},
+		{name: "bad family token", section: toolchainHead + `"artifacts":[{"family":"Bad_Family","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `"}]` + toolchainTail, contains: "lowercase kebab grammar token"},
+		{name: "free family token decodes", section: toolchainHead + `"artifacts":[{"family":"webpack","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `"}]` + toolchainTail, contains: ""},
+		{name: "composition fragments without a provenance home", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","fragments":["core","node/core"]}]` + toolchainTail, contains: "require the provenance home"},
+		{name: "composition fragments without a home registry", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","home":"h","fragments":["core","node/core"]}]` + toolchainTail, contains: "require the pinned home registry"},
+		{name: "home registry without fragments", section: toolchainHead + `"artifacts":[{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `","homeRegistry":{"path":"r.json","sha256":"` + strings.Repeat("3", 64) + `"}}]` + toolchainTail, contains: "binds only on composition bindings"},
+		{name: "bad home registry sha", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","home":"h","homeRegistry":{"path":"r.json","sha256":"short"},"fragments":["core","node/core"]}]` + toolchainTail, contains: "hex digest"},
+		{name: "bad home registry path", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","home":"h","homeRegistry":{"path":"../r.json","sha256":"` + strings.Repeat("3", 64) + `"},"fragments":["core","node/core"]}]` + toolchainTail, contains: "parent traversal"},
 		{name: "bad artifact path", section: toolchainHead + `"artifacts":[{"family":"tsconfig","path":"../a.json","sha256":"` + strings.Repeat("2", 64) + `"}]` + toolchainTail, contains: "parent traversal"},
 		{name: "bad artifact hash", section: toolchainHead + `"artifacts":[{"family":"tsconfig","path":"a.json","sha256":"short"}]` + toolchainTail, contains: "hex digest"},
 		{name: "duplicate artifact", section: toolchainHead + `"artifacts":[{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `"},{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("3", 64) + `"}]` + toolchainTail, contains: "must not repeat"},
-		{name: "duplicate composition fragment", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","fragments":["core","core"]}]` + toolchainTail, contains: "must not repeat a fragment"},
+		{name: "duplicate composition fragment", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","home":"h","homeRegistry":{"path":"r.json","sha256":"` + strings.Repeat("3", 64) + `"},"fragments":["core","core"]}]` + toolchainTail, contains: "must not repeat a fragment"},
 		{name: "bad artifact home", section: toolchainHead + `"artifacts":[{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `","home":"Bad_Home"}]` + toolchainTail, contains: "lowercase kebab repository name"},
-		{name: "fragments on byte identity", section: toolchainHead + `"artifacts":[{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `","fragments":["core"]}]` + toolchainTail, contains: "bind only on composition families"},
-		{name: "composition without fragments", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `"}]` + toolchainTail, contains: "at least the core fragment"},
-		{name: "composition core not first", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","fragments":["node","core"]}]` + toolchainTail, contains: "must begin with the core fragment"},
-		{name: "bad composition fragment", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","fragments":["core","../evil"]}]` + toolchainTail, contains: "canonical fragment name"},
+		{name: "composition core not first", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","home":"h","homeRegistry":{"path":"r.json","sha256":"` + strings.Repeat("3", 64) + `"},"fragments":["node/core","core"]}]` + toolchainTail, contains: "must begin with the core fragment"},
+		{name: "bad composition fragment", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","home":"h","homeRegistry":{"path":"r.json","sha256":"` + strings.Repeat("3", 64) + `"},"fragments":["core","../evil"]}]` + toolchainTail, contains: "canonical fragment name"},
+		{name: "bare concern fragment", section: toolchainHead + `"artifacts":[{"family":"vscodeignore","path":".vscodeignore","sha256":"` + strings.Repeat("2", 64) + `","home":"h","homeRegistry":{"path":"r.json","sha256":"` + strings.Repeat("3", 64) + `"},"fragments":["core","node"]}]` + toolchainTail, contains: "must name an area or concern"},
 		{name: "bad source root", section: toolchainHead + `"artifacts":[{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `"}],"sourceRoots":["../escape"]}`, contains: "parent traversal"},
 		{name: "duplicate source root", section: toolchainHead + `"artifacts":[{"family":"tsconfig","path":"a.json","sha256":"` + strings.Repeat("2", 64) + `"}],"sourceRoots":["src","src"]}`, contains: "must not repeat"},
 	}
 	for _, rejection := range rejections {
 		t.Run(rejection.name, func(t *testing.T) {
-			manifest := "{" + `"schemaVersion":3,` +
+			acceptance := rejection.contains == ""
+			manifest := "{" + `"schemaVersion":4,` +
 				`"home":{"repository":"t33n-software/repository-governance","sha":"` + testHomeSHA + `"},` +
 				`"class":{"qualityGates":"full","codeScanning":true,"licenseHub":false},` +
 				`"callers":[{"file":".github/workflows/ci.yml","master":"hosting-platforms/github/workflows/callers/go/ci.yml","sha256":"` + strings.Repeat("a", 64) + `"}],` +
-				`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","sha256":"` + strings.Repeat("e", 64) + `"}},` +
+				`"files":{"lefthook":{"path":"lefthook.yml","sha256":"` + strings.Repeat("b", 64) + `"},"gitattributes":{"path":".gitattributes","sha256":"` + strings.Repeat("c", 64) + `"},"gitignore":{"path":".gitignore","fragments":["core"],"sha256":"` + strings.Repeat("d", 64) + `"},"dependabot":{"path":".github/dependabot.yml","fragments":["core","gomod/core"],"sha256":"` + strings.Repeat("e", 64) + `"}},` +
 				`"codeowners":{"path":".github/CODEOWNERS","defaultOwner":"@CyberT33N"},` +
 				`"quality":{"config":"git-governance.quality.json","schemaVersion":4},` +
 				`"tools":{"module":"tools/go.mod","catalogVersion":1},` +
 				rejection.section + "}"
-			if _, err := DecodeBindings([]byte(manifest)); err == nil || !strings.Contains(err.Error(), rejection.contains) {
+			_, err := DecodeBindings([]byte(manifest))
+			if acceptance {
+				if err != nil {
+					t.Fatalf("expected acceptance, got %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), rejection.contains) {
 				t.Fatalf("err = %v", err)
 			}
 		})

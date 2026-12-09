@@ -1,0 +1,9 @@
+# helm/core (layer 1): the chart dependencies of the Chart.yaml manifests
+# below the repository root.
+updates:
+  - package-ecosystem: helm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

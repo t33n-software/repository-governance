@@ -34,7 +34,9 @@ tool pins (`tools/go.mod`), the schema-validated configuration seam
 (`repo-bindings.json`) — never copied logic. The provisioning CLI
 (`cmd/provision-canonical`) renders and writes those canonical surfaces —
 and, where the manifest binds the toolchain section, the pinned territory
-config artifacts and the composed pnpm workspace document — from the
+config artifacts, the rendered compositions of bound provenance-home
+fragment libraries, and the composed workspace document of the derived
+tool — from the
 binding manifest; the selection stays reviewable, versioned manifest
 data, and the CLI carries no selection flags. The "Canonical conformance"
 check proves the bindings fail-closed on every pull request.

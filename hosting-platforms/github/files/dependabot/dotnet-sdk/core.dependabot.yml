@@ -1,0 +1,9 @@
+# dotnet-sdk/core (layer 1): the .NET SDK version pinned in the global.json
+# manifest at the repository root.
+updates:
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10

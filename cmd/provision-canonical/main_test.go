@@ -306,7 +306,7 @@ func writeManifest(t *testing.T, dir, contents string) {
 // minimalBindings is the smallest manifest that decodes.
 func minimalBindings() string {
 	return `{
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "home": { "repository": "t33n-software/repository-governance", "sha": "89be739ee8a1d1ed6ebbe97dd1556a253477d242" },
   "class": { "qualityGates": "linux-only", "codeScanning": true, "licenseHub": false },
   "callers": [
@@ -320,7 +320,7 @@ func minimalBindings() string {
     "lefthook": { "path": "lefthook.yml", "sha256": "` + strings.Repeat("a", 64) + `" },
     "gitattributes": { "path": ".gitattributes", "sha256": "` + strings.Repeat("b", 64) + `" },
     "gitignore": { "path": ".gitignore", "fragments": ["core"], "sha256": "` + strings.Repeat("c", 64) + `" },
-    "dependabot": { "path": ".github/dependabot.yml", "sha256": "` + strings.Repeat("d", 64) + `" }
+    "dependabot": { "path": ".github/dependabot.yml", "fragments": ["core", "gomod/core"], "sha256": "` + strings.Repeat("d", 64) + `" }
   },
   "codeowners": { "path": ".github/CODEOWNERS", "defaultOwner": "@CyberT33N" },
   "quality": { "config": "git-governance.quality.json", "schemaVersion": 4 },
@@ -333,7 +333,7 @@ func minimalBindings() string {
 // stay overridden in the tests that use it.
 func toolchainBindingsManifest() string {
 	return `{
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "home": { "repository": "t33n-software/repository-governance", "sha": "89be739ee8a1d1ed6ebbe97dd1556a253477d242" },
   "class": { "qualityGates": "linux-only", "codeScanning": true, "licenseHub": false },
   "callers": [
@@ -347,7 +347,7 @@ func toolchainBindingsManifest() string {
     "lefthook": { "path": "lefthook.yml", "sha256": "` + strings.Repeat("a", 64) + `" },
     "gitattributes": { "path": ".gitattributes", "sha256": "` + strings.Repeat("b", 64) + `" },
     "gitignore": { "path": ".gitignore", "fragments": ["core"], "sha256": "` + strings.Repeat("c", 64) + `" },
-    "dependabot": { "path": ".github/dependabot.yml", "sha256": "` + strings.Repeat("d", 64) + `" }
+    "dependabot": { "path": ".github/dependabot.yml", "fragments": ["core", "gomod/core"], "sha256": "` + strings.Repeat("d", 64) + `" }
   },
   "codeowners": { "path": ".github/CODEOWNERS", "defaultOwner": "@CyberT33N" },
   "quality": { "config": "git-governance.quality.json", "schemaVersion": 4 },
@@ -438,4 +438,102 @@ func TestRunTerritoryFlagMissingValue(t *testing.T) {
 	if !strings.Contains(stderr.String(), "usage:") {
 		t.Fatalf("stderr = %q", stderr.String())
 	}
+}
+
+func TestRunRejectsAMissingProvenanceFlagValue(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"--provenance-home"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("run with a missing provenance flag value = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "usage:") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestRunRejectsAMalformedProvenanceBinding(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"--provenance-home=noequalsign"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("run with a malformed provenance binding = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "must be name=path") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestRunRejectsAMalformedSpaceSeparatedProvenanceBinding(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"--provenance-home", "noequalsign"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("run with a malformed space-separated provenance binding = %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), "must be name=path") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+// compositionToolchainManifest extends the toolchain manifest with one
+// composition binding (a fragment list plus its pinned home registry).
+func compositionToolchainManifest() string {
+	return strings.Replace(toolchainBindingsManifest(),
+		`{ "family": "tsconfig", "path": "tsconfig.node.json", "sha256": "`+strings.Repeat("2", 64)+`" }`,
+		`{ "family": "tsconfig", "path": "tsconfig.node.json", "sha256": "`+strings.Repeat("2", 64)+`" },
+      { "family": "vscodeignore", "path": ".vscodeignore", "sha256": "`+strings.Repeat("7", 64)+`", "home": "prov", "homeRegistry": { "path": "configs/vscodeignore/registry.json", "sha256": "`+strings.Repeat("8", 64)+`" }, "fragments": ["core", "node/core"] }`, 1)
+}
+
+func TestRunProvenanceResolutionFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	writeManifest(t, dir, compositionToolchainManifest())
+	var stdout, stderr strings.Builder
+	code := run(context.Background(), []string{"--repo=" + dir, "--home=" + t.TempDir(), "--territory-home=" + t.TempDir(), "--dry-run"}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("run = %d, want 1 (stderr: %s)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "pass --provenance-home prov=<path>") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestRunAcceptsTheProvenanceFlag(t *testing.T) {
+	defer func() { planTenant = planTenantMaterials }()
+	dir := t.TempDir()
+	writeManifest(t, dir, minimalBindings())
+	planTenant = func(canonical.Provisioner, canonical.Bindings) ([]canonical.Materialization, error) {
+		return nil, nil
+	}
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"--repo=" + dir, "--home=" + t.TempDir(), "--provenance-home", "prov=" + t.TempDir(), "--dry-run"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("run = %d, want 0 (stderr: %s)", code, stderr.String())
+	}
+}
+
+func TestResolveProvenanceRoots(t *testing.T) {
+	composition := canonical.ArtifactBinding{
+		Family:    "vscodeignore",
+		Path:      ".vscodeignore",
+		SHA256:    strings.Repeat("a", 64),
+		Home:      "prov",
+		Fragments: []string{"core", "node/core"},
+	}
+	t.Run("no toolchain binding resolves empty", func(t *testing.T) {
+		if err := resolveProvenanceRoots(map[string]string{}, canonical.Bindings{}); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a byte-identity artifact needs no provenance home", func(t *testing.T) {
+		bindings := canonical.Bindings{Toolchain: &canonical.ToolchainBindings{Artifacts: []canonical.ArtifactBinding{{Family: "tsconfig", Path: "tsconfig.base.json", SHA256: strings.Repeat("b", 64)}}}}
+		if err := resolveProvenanceRoots(map[string]string{}, bindings); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a composition binding without the checkout fails closed", func(t *testing.T) {
+		bindings := canonical.Bindings{Toolchain: &canonical.ToolchainBindings{Artifacts: []canonical.ArtifactBinding{composition}}}
+		if err := resolveProvenanceRoots(map[string]string{}, bindings); err == nil || !strings.Contains(err.Error(), "--provenance-home prov=<path>") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a bound composition home passes", func(t *testing.T) {
+		bindings := canonical.Bindings{Toolchain: &canonical.ToolchainBindings{Artifacts: []canonical.ArtifactBinding{composition}}}
+		if err := resolveProvenanceRoots(map[string]string{"prov": t.TempDir()}, bindings); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+	})
 }

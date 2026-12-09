@@ -27,6 +27,11 @@ type Verifier struct {
 	// path; the territory carries the pinned config artifacts of the
 	// tenant's language.
 	ReadTerritory func(path string) ([]byte, error)
+	// ReadProvenance reads a file from the checkout of a provenance home by
+	// its repository name and its home-relative slash path; the composition
+	// proofs of the toolchain binding consume it, and a missing seam is a
+	// fail-closed finding, never a skipped proof.
+	ReadProvenance func(home, path string) ([]byte, error)
 	// ReadModule reads a file inside a resolved module directory.
 	ReadModule func(dir, path string) ([]byte, error)
 	// ListTenant lists the directory entries of a tenant directory by its

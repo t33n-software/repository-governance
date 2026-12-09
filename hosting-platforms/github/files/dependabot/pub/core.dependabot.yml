@@ -1,0 +1,9 @@
+# pub/core (layer 1): the Dart and Flutter package dependencies of the
+# pubspec.yaml manifest at the repository root.
+updates:
+  - package-ecosystem: pub
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10
