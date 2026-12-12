@@ -35,7 +35,7 @@ func TestVerifyPass(t *testing.T) {
 			return callerFixture.recordContents, nil
 		}
 		if path == "go.mod" {
-			return []byte("module github.com/t33n-software/repository-governance\n"), nil
+			return []byte("module github.com/t33n-software/repository-governance/v2\n"), nil
 		}
 		contents, found := fixture.homeContents[path]
 		if !found {

@@ -1,4 +1,4 @@
-module github.com/t33n-software/repository-governance
+module github.com/t33n-software/repository-governance/v2
 
 go 1.26
 
