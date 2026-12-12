@@ -200,7 +200,10 @@ func (v Verifier) verifyTools(ctx context.Context, bindings Bindings) []Finding 
 }
 
 // homeToolPackage derives the home's own verifier tool package from the home
-// module declaration.
+// module declaration; the declaration carries the addressable major including
+// its semantic import versioning suffix, so the derived package addresses the
+// pinned home identically on every major.
+// Canonical source: docs/conventions/verification/home-module-address-derivation.md
 func (v Verifier) homeToolPackage() (string, error) {
 	contents, err := v.ReadHome("go.mod")
 	if err != nil {

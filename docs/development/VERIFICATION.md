@@ -38,7 +38,11 @@ reads (its own home module and the canonical catalog module) through the
 tenant's integrity-pinned tooling channel and never trusts a warm module
 cache, so it runs identically in cold-cache CI lanes. The bound mechanism
 and its regression evidence are the convention
-`docs/conventions/verification/self-sufficient-module-resolution.md`.
+`docs/conventions/verification/self-sufficient-module-resolution.md`. The
+home module is addressed through the identity the tenant's tooling module
+pins in its require line — fail-closed, never through the hosting identity,
+never through a code-carried version literal — as the convention
+`docs/conventions/verification/home-module-address-derivation.md` binds.
 
 On a tenant pull request it proves, fail-closed:
 
@@ -112,7 +116,8 @@ against the real home tree. Every schema document carries the
 `cmd/provision-canonical` is the home's write exposure of the same render
 core: it reads the tenant's `repo-bindings.json`, resolves the pinned home
 tree (the explicit `--home` flag wins; without it, the home module is
-resolved through the tenant's integrity-pinned tooling module), renders
+addressed through the tenant tooling module's pinned require identity, fail-
+closed, and resolved through the integrity-pinned tooling channel), renders
 every bound surface — the byte-identical callers and canonical files, the
 composed gitignore governed region with the preserved project block, the
 materialized CODEOWNERS, the conventions README where the manifest binds the

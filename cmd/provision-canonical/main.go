@@ -24,7 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/t33n-software/repository-governance/internal/canonical"
+	"github.com/t33n-software/repository-governance/v2/internal/canonical"
 )
 
 // bindingsFileName is the canonical tenant binding manifest name.
@@ -242,13 +242,24 @@ func decodeTenantBindings(root string, stderr io.Writer) (canonical.Bindings, in
 }
 
 // resolveHomeRoot binds the home tree: the explicit --home flag wins; without
-// it, the pinned home module is resolved through the tenant's tooling module.
+// it, the home module is addressed through the identity the tenant's tooling
+// module pins in its require line (fail-closed) and then resolved through the
+// integrity-pinned tooling channel.
+// Canonical source: docs/conventions/verification/home-module-address-derivation.md
 func resolveHomeRoot(ctx context.Context, root, home string, bindings canonical.Bindings) (string, error) {
 	if home != "" {
 		return home, nil
 	}
 	toolsDir := filepath.Join(root, path.Dir(bindings.Tools.Module))
-	return resolveHome(ctx, toolsDir, "github.com/"+bindings.Home.Repository)
+	toolsContents, err := readFile(filepath.Join(toolsDir, "go.mod"))
+	if err != nil {
+		return "", fmt.Errorf("read the tenant tooling module: %w", err)
+	}
+	module, err := canonical.HomeModuleAddress(toolsContents, bindings.Home.Repository)
+	if err != nil {
+		return "", err
+	}
+	return resolveHome(ctx, toolsDir, module)
 }
 
 // resolveTerritoryRoot binds the territory tree: the explicit
