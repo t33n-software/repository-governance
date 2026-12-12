@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/t33n-software/repository-governance/internal/canonical"
+	"github.com/t33n-software/repository-governance/v2/internal/canonical"
 )
 
 // gitignoreGoldenSets binds every registered fragment set to its golden

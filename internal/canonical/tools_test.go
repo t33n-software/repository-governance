@@ -116,8 +116,8 @@ func TestUnadmittedTools(t *testing.T) {
 		"honnef.co/go/tools/cmd/staticcheck",
 		"example.com/evil/tool",
 		"example.com/evil/tool",
-		"github.com/t33n-software/repository-governance/cmd/verify-canonical",
-	}, catalog, "github.com/t33n-software/repository-governance/cmd/verify-canonical")
+		"github.com/t33n-software/repository-governance/v2/cmd/verify-canonical",
+	}, catalog, "github.com/t33n-software/repository-governance/v2/cmd/verify-canonical")
 	if len(unadmitted) != 1 || unadmitted[0] != "example.com/evil/tool" {
 		t.Fatalf("unadmitted = %v", unadmitted)
 	}
@@ -128,7 +128,7 @@ func TestUnadmittedToolsWithoutHomeTool(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeToolCatalog: %v", err)
 	}
-	unadmitted := UnadmittedTools([]string{"github.com/t33n-software/repository-governance/cmd/verify-canonical"}, catalog, "")
+	unadmitted := UnadmittedTools([]string{"github.com/t33n-software/repository-governance/v2/cmd/verify-canonical"}, catalog, "")
 	if len(unadmitted) != 1 {
 		t.Fatalf("unadmitted = %v", unadmitted)
 	}
@@ -252,7 +252,7 @@ func TestVerifyToolsSchemaIdentityMismatch(t *testing.T) {
 		moduleContents:  []byte("tool honnef.co/go/tools/cmd/staticcheck\n"),
 		resolveDir:      "gqa",
 		catalogContents: []byte(catalogJSONWithSchema("https://example.com/drifted/tools.schema.json")),
-		homeGoMod:       []byte("module github.com/t33n-software/repository-governance\n"),
+		homeGoMod:       []byte("module github.com/t33n-software/repository-governance/v2\n"),
 	}
 	findings := fixture.verifier().verifyTools(context.Background(), verifyToolsBindings())
 	if len(findings) != 1 || !strings.Contains(findings[0].Detail, "diverges from the canonical") {
@@ -265,7 +265,7 @@ func TestVerifyToolsUnadmitted(t *testing.T) {
 		moduleContents:  []byte("tool (\n\thonnef.co/go/tools/cmd/staticcheck\n\texample.com/evil/tool\n)\n"),
 		resolveDir:      "gqa",
 		catalogContents: []byte(catalogJSON()),
-		homeGoMod:       []byte("module github.com/t33n-software/repository-governance\n"),
+		homeGoMod:       []byte("module github.com/t33n-software/repository-governance/v2\n"),
 	}
 	findings := fixture.verifier().verifyTools(context.Background(), verifyToolsBindings())
 	if len(findings) != 1 || !strings.Contains(findings[0].Detail, "example.com/evil/tool") {
@@ -275,10 +275,10 @@ func TestVerifyToolsUnadmitted(t *testing.T) {
 
 func TestVerifyToolsPass(t *testing.T) {
 	fixture := toolsFixture{
-		moduleContents:  []byte("tool (\n\thonnef.co/go/tools/cmd/staticcheck\n\tgithub.com/t33n-software/repository-governance/cmd/verify-canonical\n)\n"),
+		moduleContents:  []byte("tool (\n\thonnef.co/go/tools/cmd/staticcheck\n\tgithub.com/t33n-software/repository-governance/v2/cmd/verify-canonical\n)\n"),
 		resolveDir:      "gqa",
 		catalogContents: []byte(catalogJSON()),
-		homeGoMod:       []byte("module github.com/t33n-software/repository-governance\n"),
+		homeGoMod:       []byte("module github.com/t33n-software/repository-governance/v2\n"),
 	}
 	if findings := fixture.verifier().verifyTools(context.Background(), verifyToolsBindings()); len(findings) != 0 {
 		t.Fatalf("findings = %v", findings)
@@ -289,14 +289,14 @@ func TestHomeToolPackage(t *testing.T) {
 	t.Run("pass", func(t *testing.T) {
 		verifier := Verifier{
 			ReadHome: func(path string) ([]byte, error) {
-				return []byte("module github.com/t33n-software/repository-governance\n\ngo 1.26\n"), nil
+				return []byte("module github.com/t33n-software/repository-governance/v2\n\ngo 1.26\n"), nil
 			},
 		}
 		pkg, err := verifier.homeToolPackage()
 		if err != nil {
 			t.Fatalf("homeToolPackage: %v", err)
 		}
-		if pkg != "github.com/t33n-software/repository-governance/cmd/verify-canonical" {
+		if pkg != "github.com/t33n-software/repository-governance/v2/cmd/verify-canonical" {
 			t.Fatalf("pkg = %q", pkg)
 		}
 	})
